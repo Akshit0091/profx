@@ -350,6 +350,8 @@ export default function AdminPanel() {
           )}
         </div>
 
+        <PaymentRequests />
+
         {/* Activate modal */}
         {modalSeller && (
           <div className="modal-overlay" onClick={closeModal}>

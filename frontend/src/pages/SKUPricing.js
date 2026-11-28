@@ -142,9 +142,9 @@ export default function SKUPricing() {
       const res = await api.post('/sku/bulk', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      const created = res.data.created ?? 0;
+      const inserted = res.data.inserted ?? 0;
       const updated = res.data.updated ?? 0;
-      showToast(`Bulk upload: ${created} created, ${updated} updated`);
+      showToast(`Bulk upload: ${inserted} added, ${updated} updated`);
       await loadData();
     } catch (err) {
       showToast(err.response?.data?.error || 'Bulk upload failed', 'error');

@@ -110,7 +110,7 @@ export default function App() {
 
           <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
 
-          <Route path="/app/labels" element={<LabelDuplicateChecker />} />
+          <Route path="/app/labels" element={<ProtectedRoute><LabelDuplicateChecker /></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

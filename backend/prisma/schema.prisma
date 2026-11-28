@@ -256,7 +256,7 @@ model PrintedLabel {
   orderId   String // e.g. "316218282222232320_1" — the Meesho "Order No." incl. suffix
   printedAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, orderId]) // same seller can't have the same order printed "fresh" twice
   @@index([userId])

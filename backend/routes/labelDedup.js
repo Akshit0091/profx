@@ -1,20 +1,24 @@
 // routes/labelDedup.js
 //
-// npm install pdf-parse pdf-lib multer
+// Duplicate-label checker: reads Meesho label sheets, drops any order already
+// printed (or repeated inside this upload), and hands back a clean PDF.
 //
-// Mount in your main app:
-//   const labelDedupRoutes = require('./routes/labelDedup');
-//   app.use('/api/labels', requireAuth, labelDedupRoutes); // requireAuth = your existing auth middleware
+// Mounted at /api/labels by server.js.
 
 const express = require('express');
 const multer = require('multer');
 const pdfParse = require('pdf-parse');
 const { PDFDocument } = require('pdf-lib');
 const { PrismaClient } = require('@prisma/client');
+const { authMiddleware, subscriptionMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 const prisma = new PrismaClient();
 const upload = multer({ storage: multer.memoryStorage() });
+
+// Cross-platform like the scan index: a label sheet is a label sheet whichever
+// marketplace printed it, so there is deliberately no platformMiddleware here.
+router.use(authMiddleware, subscriptionMiddleware);
 
 // Matches Meesho's "Order No." format, e.g. 316218282222232320_1
 const ORDER_ID_REGEX = /(\d{15,20}_\d+)/;
@@ -51,7 +55,7 @@ async function getPageTexts(buffer) {
  */
 router.post('/check', upload.array('files'), async (req, res) => {
   try {
-    const userId = req.user.id; // adapt to however your auth middleware attaches the user
+    const userId = req.user.id;
     const files = req.files;
 
     if (!files || files.length === 0) {
