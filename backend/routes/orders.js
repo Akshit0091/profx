@@ -173,7 +173,7 @@ router.patch('/:id/returned', async (req, res) => {
       },
     });
 
-    await matchOrdersForUser(req.user.id, [order.orderItemId]);
+    await matchOrdersForUser(req.user.id, req.platform, [order.orderItemId]);
     res.json({ success: true });
   } catch (err) {
     console.error('Mark-returned error:', err);

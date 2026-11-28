@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 
 export default function LabelDuplicateChecker() {
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -26,7 +26,7 @@ export default function LabelDuplicateChecker() {
     selectedFiles.forEach((file) => formData.append('files', file));
 
     try {
-      const { data } = await axios.post('/api/labels/check', formData, {
+      const { data } = await api.post('/labels/check', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setResult(data);
