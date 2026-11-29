@@ -22,6 +22,8 @@ export default function AmazonShipping() {
   const [parsing, setParsing] = useState(false);
   const [booking, setBooking] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [linkResult, setLinkResult] = useState(null);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
@@ -109,6 +111,44 @@ export default function AmazonShipping() {
       setError(err.response?.data?.error || 'Booking failed.');
     } finally {
       setBooking(false);
+    }
+  };
+
+  /**
+   * Brings AWBs across from the Xpressbees panel's export.
+   *
+   * Orders booked in the panel are refused here as "already in use", and the
+   * franchise API has no way to be asked what AWB they got. The export does
+   * know, so it is matched against the slip already on screen — which is
+   * where the addresses come from, so the slip has to be loaded first.
+   */
+  const linkAwbs = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!orders.length) { setError('Upload the packing slip first, then the export.'); return; }
+
+    setLinking(true); setError(''); setNotice(''); setLinkResult(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('orders', JSON.stringify(orders));
+      form.append('defaultWeightGrams', String(Number(defaultWeight) || 500));
+      const { data } = await api.post('/amazon-shipping/link-awb', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setLinkResult(data);
+
+      const awbByOrder = new Map(data.linked.map((r) => [r.orderId, r.awb]));
+      setOrders((prev) => prev.map((o) => (awbByOrder.has(o.orderId)
+        ? { ...o, booked: true, awb: awbByOrder.get(o.orderId) }
+        : o)));
+      setPicked((prev) => new Set([...prev].filter((id) => !awbByOrder.has(id))));
+      loadHistory();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not read that export.');
+    } finally {
+      setLinking(false);
     }
   };
 
@@ -317,13 +357,53 @@ export default function AmazonShipping() {
                   {printing ? 'Building…' : `Download ${justBooked.length} label${justBooked.length === 1 ? '' : 's'}`}
                 </button>
               )}
+              <label className="btn btn-secondary az-link-btn">
+                {linking ? 'Reading…' : 'Import AWBs from Xpressbees'}
+                <input type="file" accept=".csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
+              </label>
             </div>
+            <p className="az-note az-link-note">
+              Booked some of these in the Xpressbees panel already? Export them there
+              (<strong>Booking → Export</strong>) and upload the file here. The AWBs are matched
+              by order id so the labels can still be printed from this page.
+            </p>
           </section>
         </>
       )}
 
       {error && <div className="az-alert az-alert-error">{error}</div>}
       {notice && <div className="az-alert az-alert-ok">{notice}</div>}
+
+      {linkResult && (
+        <section className="card az-card">
+          <div className="az-card-head">Imported from Xpressbees</div>
+          <div className="az-result">
+            <span className="az-badge az-badge-ok">{linkResult.linkedCount} linked</span>
+            {linkResult.alreadyCount > 0 && <span className="az-badge">{linkResult.alreadyCount} already on record</span>}
+            {linkResult.unknownCount > 0 && (
+              <span className="az-badge az-badge-warn">{linkResult.unknownCount} not in this slip</span>
+            )}
+            {linkResult.failedCount > 0 && <span className="az-badge az-badge-bad">{linkResult.failedCount} failed</span>}
+          </div>
+          {linkResult.already?.some((a) => !a.same) && (
+            <ul className="az-fail-list">
+              {linkResult.already.filter((a) => !a.same).map((a) => (
+                <li key={a.orderId}>
+                  <span className="mono">{a.orderId}</span> — kept the AWB already on record ({a.awb});
+                  the export had a different one.
+                </li>
+              ))}
+            </ul>
+          )}
+          {linkResult.failed?.length > 0 && (
+            <ul className="az-fail-list">
+              {linkResult.failed.map((f) => (
+                <li key={f.orderId}><span className="mono">{f.orderId}</span> — {f.error}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {result && (
         <section className="card az-card">

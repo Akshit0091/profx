@@ -13,6 +13,7 @@ const multer = require('multer');
 const { PrismaClient } = require('@prisma/client');
 const { authMiddleware, subscriptionMiddleware } = require('../middleware/auth');
 const { parsePackingSlip } = require('../utils/amazonPackingSlip');
+const { parseAwbExport } = require('../utils/awbImport');
 const xpressbees = require('../utils/xpressbees');
 const { buildLabelSheet } = require('../utils/shippingLabel');
 
@@ -290,6 +291,119 @@ router.post('/book', async (req, res) => {
   } catch (err) {
     console.error('Amazon booking error:', err);
     res.status(500).json({ error: 'Booking failed: ' + err.message });
+  }
+});
+
+// ---------- LINK AWBS BOOKED IN THE PANEL ----------
+//
+// Orders booked directly in the Xpressbees panel are refused here as "already
+// in use", and the franchise API has no endpoint that maps an order id back
+// to its AWB. The panel's own export does, so it is read here and the pairs
+// are matched to the packing slip the page already has open — the slip is
+// what supplies the address, which a label cannot be drawn without.
+//
+// Nothing is booked by this route. It records what the courier has already
+// done, so the labels can be printed from one place.
+router.post('/link-awb', upload.single('file'), async (req, res) => {
+  try {
+    const userId = req.user.id;
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    let orders;
+    try {
+      orders = JSON.parse(req.body?.orders || '[]');
+    } catch (err) {
+      return res.status(400).json({ error: 'The orders from the packing slip could not be read' });
+    }
+    if (!Array.isArray(orders) || !orders.length) {
+      return res.status(400).json({ error: 'Upload the packing slip first — the AWB export has no addresses in it' });
+    }
+
+    let parsed;
+    try {
+      parsed = parseAwbExport(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    const bySlip = new Map(orders.map((o) => [String(o.orderId || ''), o]));
+    const fallbackWeight = Number(req.body?.defaultWeightGrams) || DEFAULT_WEIGHT;
+
+    const linked = [];
+    const already = [];
+    const unknown = [];
+    const failed = [];
+
+    for (const { orderId, awb } of parsed.pairs) {
+      const order = bySlip.get(orderId);
+      // In the export but not in this packing slip: another day's parcel, or
+      // another marketplace's. Not an error, just not ours to record now.
+      if (!order) { unknown.push({ orderId, awb }); continue; }
+
+      const prior = await prisma.amazonShipment.findUnique({
+        where: { userId_orderId: { userId, orderId } },
+      });
+      if (prior) {
+        already.push({ orderId, awb: prior.awb, same: prior.awb === awb });
+        continue;
+      }
+
+      const problems = validate(order);
+      if (problems.length) {
+        failed.push({ orderId, error: `Missing or malformed: ${problems.join(', ')}` });
+        continue;
+      }
+
+      const cod = String(order.paymentType || 'prepaid').toLowerCase() === 'cod';
+      try {
+        const row = await prisma.amazonShipment.create({
+          data: {
+            userId,
+            orderId,
+            orderItemId: order.orderItemId || null,
+            sku: order.sku || null,
+            asin: order.asin || null,
+            title: order.title || null,
+            qty: Number(order.qty) || 1,
+            weightGrams: weightOf(order, fallbackWeight),
+            paymentType: cod ? 'cod' : 'prepaid',
+            collectAmount: cod ? Number(order.collectAmount ?? order.amount ?? 0) : 0,
+            orderAmount: order.amount != null ? Number(order.amount) : null,
+            consigneeName: order.consigneeName,
+            consigneePhone: String(order.consigneePhone),
+            consigneeAddress: order.consigneeAddress,
+            consigneeCity: order.consigneeCity,
+            consigneeState: order.consigneeState,
+            consigneePincode: String(order.consigneePincode),
+            awb,
+            service: (process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
+            source: 'imported',
+          },
+        });
+        linked.push({ orderId, awb: row.awb });
+      } catch (err) {
+        // The same race the booking route guards against: two uploads at once.
+        if (err.code === 'P2002') {
+          already.push({ orderId, awb, same: true });
+          continue;
+        }
+        console.error(`Linking AWB failed for ${orderId}:`, err.message);
+        failed.push({ orderId, error: err.message });
+      }
+    }
+
+    res.json({
+      success: true,
+      linkedCount: linked.length,
+      alreadyCount: already.length,
+      unknownCount: unknown.length,
+      failedCount: failed.length,
+      duplicateRows: parsed.skipped,
+      linked, already, unknown, failed,
+    });
+  } catch (err) {
+    console.error('AWB import error:', err);
+    res.status(500).json({ error: 'Could not read that export: ' + err.message });
   }
 });
 
