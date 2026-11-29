@@ -12,7 +12,7 @@ export default function Profile() {
   const [newRate, setNewRate] = useState({ min: '', max: '', cost: '' });
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [, setProfileSaved] = useState(false);
 
   const hasAmazon = user?.plans?.includes('amazon');
   const showShipping = amazonType === 'selfship' || amazonType === 'both';
