@@ -16,6 +16,8 @@ export default function Layout({ children }) {
   const isCombined = platform === ALL_PLATFORM;
   // Image Tools ships with the all-platform (₹999) plan only.
   const hasAllPlan = ownsAllPlatforms(user);
+  // Booking parcels is only any use to a seller who has Amazon.
+  const hasAmazon = Boolean(user?.isAdmin || (Array.isArray(user?.plans) && user.plans.includes('amazon')));
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
@@ -32,6 +34,7 @@ export default function Layout({ children }) {
     { to: '/app/sku',             label: 'SKU Pricing',    icon: '🏷️' },
     { to: '/app/supplier-orders', label: 'Supplier Orders', icon: '📦' },
     { to: '/app/scan',            label: 'Scan Label',      icon: '📷' },
+    { to: '/app/amazon-shipping', label: 'Amazon Shipping', icon: '📮' },
     { to: '/app/image-tools',     label: 'Image Tools',     icon: '🖼️' },
     { to: '/app/label-editor',    label: 'Label Editor',    icon: '🖨️' },
     { to: '/app/product-images',  label: 'Product Images',  icon: '✨' },
@@ -40,12 +43,14 @@ export default function Layout({ children }) {
   // Combined view is dashboard-only — Upload / Orders / SKU are per-platform,
   // so hide them when 'All Platforms' is active.
   // Image Tools is hidden unless the seller is on the all-platform plan.
-  const visibleNav = hasAllPlan
-    ? sellerNavAll
-    : sellerNavAll.filter((i) => i.to !== '/app/image-tools'
-        && i.to !== '/app/product-images' && i.to !== '/app/bedsheet-images');
+  const allPlanOnly = ['/app/image-tools', '/app/product-images', '/app/bedsheet-images'];
+  const visibleNav = sellerNavAll.filter((item) => {
+    if (allPlanOnly.includes(item.to)) return hasAllPlan;
+    if (item.to === '/app/amazon-shipping') return hasAmazon;
+    return true;
+  });
   const sellerNav = isCombined
-    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/scan' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
+    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
         || i.to === '/app/bedsheet-images')
     : visibleNav;
   const adminNav = [

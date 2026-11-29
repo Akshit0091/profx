@@ -37,6 +37,7 @@ model User {
   printedLabels     PrintedLabel[]
   scanLabels        ScanLabel[]
   productImages     ProductImage[]
+  amazonShipments   AmazonShipment[]
 }
 
 model Subscription {
@@ -325,4 +326,60 @@ model ProductImage {
   @@unique([userId, sku])
   @@index([userId])
   @@index([userId, skuKey])
+}
+
+// One row per Amazon order booked with the courier.
+//
+// The unique index on (userId, orderId) is what stops a parcel being booked
+// twice: a second attempt hits the constraint rather than quietly buying
+// another AWB for a box that already has one. Everything the label prints is
+// stored alongside, because a label has to be reprintable weeks later, long
+// after the packing-slip PDF it came from has gone.
+model AmazonShipment {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  orderId     String  // Amazon order id, e.g. 402-3047406-7489124
+  orderItemId String?
+  sku         String?
+  asin        String?
+  title       String?
+  qty         Int     @default(1)
+
+  weightGrams   Int
+  paymentType   String @default("prepaid") // prepaid | cod
+  collectAmount Float  @default(0)
+  orderAmount   Float?
+
+  // What was actually booked, kept as it was sent. The buyer can edit their
+  // address on Amazon afterwards; the parcel still goes where the label says.
+  consigneeName     String
+  consigneePhone    String
+  consigneeAddress  String
+  consigneeCity     String
+  consigneeState    String
+  consigneePincode  String
+
+  awb             String
+  shippingId      String?
+  courierId       String?
+  service         String?
+  courierLabelUrl String?
+
+  status   String    @default("booked") // booked | cancelled
+  bookedAt DateTime  @default(now())
+
+  // Reprinting is normal — a label smudges, a parcel is repacked — so this
+  // counts rather than latches, and the page can say "printed twice before".
+  downloadedAt   DateTime?
+  downloadCount  Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, orderId])
+  @@index([userId])
+  @@index([userId, status])
+  @@index([awb])
 }

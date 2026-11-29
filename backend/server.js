@@ -18,6 +18,7 @@ const imageToolsRoutes = require('./routes/imageTools');
 const imageGenRoutes  = require('./routes/imageGen');
 const scanRoutes      = require('./routes/scan');
 const labelDedupRoutes = require('./routes/labelDedup');
+const amazonShippingRoutes = require('./routes/amazonShipping');
 const { startKeepAwake } = require('./utils/keepAwake');
 
 const app = express();
@@ -51,6 +52,7 @@ app.use('/api/image-tools', imageToolsRoutes);
 app.use('/api/image-gen',   imageGenRoutes);
 app.use('/api/scan',        scanRoutes);
 app.use('/api/labels',      labelDedupRoutes);
+app.use('/api/amazon-shipping', amazonShippingRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/reset',     resetRoutes);
 app.use('/api/contact',   contactRoutes);

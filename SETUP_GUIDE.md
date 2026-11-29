@@ -253,6 +253,72 @@ https://profx-api.onrender.com/api/payment/webhook
 
 ---
 
+## 4️⃣.5 Amazon Shipping (Xpressbees)
+
+The **Amazon Shipping** page takes the packing-slip PDF from Seller Central,
+books each order with Xpressbees, and prints the labels on the branded template.
+
+### What to put in `backend/.env`
+
+```env
+# Xpressbees franchise login
+XPRESSBEES_USERNAME=xb46012
+XPRESSBEES_PASSWORD=your-password
+XPRESSBEES_SERVICE=surface            # matched against the courier list by name
+XPRESSBEES_PICKUP_LOCATION=franchise  # franchise | customer
+# XPRESSBEES_COURIER_ID=2             # only if the name match picks the wrong one
+
+# Pickup and return address — printed on every label
+SHIPPER_NAME=Shoppix
+SHIPPER_COMPANY=Shoppix - Shoppix Co.
+SHIPPER_PHONE=9368622958
+SHIPPER_ADDRESS=63/7 Awas Vikas Colony, Bodla
+SHIPPER_CITY=Agra
+SHIPPER_STATE=Uttar Pradesh
+SHIPPER_PINCODE=282007
+SHIPPER_EMAIL=support@shoppixindia.com
+
+# Parcel defaults, overridable per batch on the page
+DEFAULT_WEIGHT_GRAMS=500
+PARCEL_LENGTH_CM=25
+PARCEL_BREADTH_CM=20
+PARCEL_HEIGHT_CM=5
+```
+
+The page reads `/api/amazon-shipping/config` on load and names anything missing,
+so a half-filled `.env` shows up as a banner rather than as a failed booking.
+
+### How it works
+
+1. **Orders → Print packing slips** in Seller Central, saved as PDF.
+2. Upload it. Each order is read for the delivery address, SKU, quantity and
+   order total. Orders already booked are shown as such and cannot be picked.
+3. Set a default weight for the batch, override the odd heavy parcel in the table.
+4. **Book.** Each order is sent to Xpressbees one at a time, and the AWB that
+   comes back is stored against the order.
+5. **Download labels** — one branded A4 page per parcel, and the page records
+   that they were printed so a reprint is visibly a reprint.
+
+### An order is only booked once
+
+`AmazonShipment` has a unique index on `(userId, orderId)`. A second attempt is
+reported as "already booked" with the original AWB rather than buying another
+AWB for a box that already has one. To genuinely rebook — a wrong weight, say —
+cancel it first, which cancels the AWB with Xpressbees and frees the order.
+
+### Notes
+
+- Bookings are **prepaid** with a collectable amount of zero: the buyer has
+  already paid Amazon. The code carries a COD path, but nothing sets it today.
+- The documented API disagrees with itself over `payment_type` versus
+  `payment_method`, so both are sent.
+- Non-Latin characters are stripped from product titles — Helvetica cannot draw
+  Devanagari. The SKU, printed as text, is what identifies the book.
+- The AWB and order-ID barcodes are Code 128, generated in `utils/code128.js`
+  and checked by decoding them back with ZXing.
+
+---
+
 ## 5️⃣ Admin Panel Usage
 
 The admin panel lives at `/admin` and is only accessible to the user whose email matches `ADMIN_EMAIL`.
