@@ -264,7 +264,7 @@ books each order with Xpressbees, and prints the labels on the branded template.
 # Xpressbees franchise login
 XPRESSBEES_USERNAME=xb46012
 XPRESSBEES_PASSWORD=your-password
-XPRESSBEES_SERVICE=surface            # matched against the courier list by name
+XPRESSBEES_SERVICE=b2c surface        # courier name; must match one courier only
 XPRESSBEES_PICKUP_LOCATION=franchise  # franchise | customer
 # XPRESSBEES_COURIER_ID=2             # only if the name match picks the wrong one
 

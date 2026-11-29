@@ -112,7 +112,7 @@ router.get('/config', async (req, res) => {
       length: Number(process.env.PARCEL_LENGTH_CM) || 25,
       breadth: Number(process.env.PARCEL_BREADTH_CM) || 20,
       height: Number(process.env.PARCEL_HEIGHT_CM) || 5,
-      service: process.env.XPRESSBEES_SERVICE || 'surface',
+      service: process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE,
       pickupLocation: process.env.XPRESSBEES_PICKUP_LOCATION || 'franchise',
     },
   });
@@ -258,7 +258,7 @@ router.post('/book', async (req, res) => {
             awb: result.awb,
             shippingId: result.shippingId,
             courierId: result.courierId,
-            service: (process.env.XPRESSBEES_SERVICE || 'surface').toUpperCase(),
+            service: (process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
             courierLabelUrl: result.labelUrl,
           },
         });
