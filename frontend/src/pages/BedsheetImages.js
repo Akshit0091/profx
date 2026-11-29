@@ -3,7 +3,7 @@ import api from '../utils/api';
 import {
   SCENES, SCENE_KEYS, SHOT_META, SIZE_DEFAULTS, buildBedsheetPrompt,
 } from './bedsheetPrompts';
-import './BedsheetImages.css';
+import './ImageStudio.css';
 
 const MAX_REFS = 8;
 

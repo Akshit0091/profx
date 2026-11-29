@@ -30,6 +30,7 @@ const LabelEditor = lazy(() => import('./pages/LabelEditor'));
 // Carries two long prompt templates, so it is split out too.
 const ProductImages = lazy(() => import('./pages/ProductImages'));
 const BedsheetImages = lazy(() => import('./pages/BedsheetImages'));
+const CushionImages = lazy(() => import('./pages/CushionImages'));
 const ScanLabel = lazy(() => import('./pages/ScanLabel'));
 // Only Amazon sellers open this one, so it stays out of the main bundle.
 const AmazonShipping = lazy(() => import('./pages/AmazonShipping'));
@@ -107,6 +108,7 @@ export default function App() {
           <Route path="/app/label-editor" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><LabelEditor /></Suspense></ProtectedRoute>} />
           <Route path="/app/product-images" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><ProductImages /></Suspense></ProtectedRoute>} />
           <Route path="/app/bedsheet-images" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><BedsheetImages /></Suspense></ProtectedRoute>} />
+          <Route path="/app/cushion-images" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><CushionImages /></Suspense></ProtectedRoute>} />
           <Route path="/app/scan" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><ScanLabel /></Suspense></ProtectedRoute>} />
           <Route path="/app/amazon-shipping" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><AmazonShipping /></Suspense></ProtectedRoute>} />
           <Route path="/app/profile"   element={<ProtectedRoute><Profile /></ProtectedRoute>} />
