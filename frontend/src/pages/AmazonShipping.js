@@ -1,0 +1,394 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import api from '../utils/api';
+import './AmazonShipping.css';
+
+const inr = (n) => (n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN'));
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+/**
+ * Books Amazon orders with Xpressbees and prints the labels.
+ *
+ * The screen is built around one fact: booking spends money and cannot be
+ * taken back without cancelling. So nothing is booked until the seller has
+ * seen the whole list with weights on it, orders already booked are shown as
+ * such and cannot be picked, and the labels can be printed again afterwards
+ * as often as needed.
+ */
+export default function AmazonShipping() {
+  const [config, setConfig] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [picked, setPicked] = useState(() => new Set());
+  const [defaultWeight, setDefaultWeight] = useState(500);
+  const [parsing, setParsing] = useState(false);
+  const [booking, setBooking] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const fileRef = useRef(null);
+
+  const loadConfig = useCallback(() => {
+    api.get('/amazon-shipping/config')
+      .then(({ data }) => { setConfig(data); setDefaultWeight(data.defaults?.weightGrams || 500); })
+      .catch(() => setConfig({ configured: false, missing: ['(could not reach the server)'] }));
+  }, []);
+
+  const loadHistory = useCallback(() => {
+    api.get('/amazon-shipping')
+      .then(({ data }) => setHistory(data.shipments || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => { loadConfig(); loadHistory(); }, [loadConfig, loadHistory]);
+
+  const bookable = orders.filter((o) => !o.booked && !o.problems?.length);
+
+  const upload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setParsing(true); setError(''); setNotice(''); setResult(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const { data } = await api.post('/amazon-shipping/parse', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setOrders(data.orders);
+      // Everything that can be booked starts ticked: the common case is the
+      // whole file, and unticking a couple is less work than ticking forty.
+      setPicked(new Set(data.orders.filter((o) => !o.booked && !o.problems.length).map((o) => o.orderId)));
+      const parts = [`${data.orders.length} orders read from ${data.pages} pages`];
+      if (data.alreadyBooked) parts.push(`${data.alreadyBooked} already booked`);
+      if (data.skipped?.length) parts.push(`${data.skipped.length} pages could not be read`);
+      setNotice(parts.join(' · '));
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not read that file.');
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const toggle = (orderId) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(orderId)) next.delete(orderId); else next.add(orderId);
+    return next;
+  });
+
+  const setWeight = (orderId, grams) => setOrders((prev) => prev.map(
+    (o) => (o.orderId === orderId ? { ...o, weightGrams: grams } : o)
+  ));
+
+  const book = async () => {
+    const chosen = orders.filter((o) => picked.has(o.orderId) && !o.booked && !o.problems?.length);
+    if (!chosen.length) { setError('Nothing selected to book.'); return; }
+    if (!window.confirm(
+      `Book ${chosen.length} parcel${chosen.length === 1 ? '' : 's'} with Xpressbees?\n\n`
+      + 'This buys a real AWB for each one and cannot be undone except by cancelling.'
+    )) return;
+
+    setBooking(true); setError(''); setNotice(''); setResult(null);
+    try {
+      const { data } = await api.post('/amazon-shipping/book', {
+        defaultWeightGrams: Number(defaultWeight) || 500,
+        orders: chosen.map((o) => ({ ...o, weightGrams: Number(o.weightGrams) || Number(defaultWeight) || 500 })),
+      });
+      setResult(data);
+
+      // Fold the outcome back into the table so the page matches reality
+      // without the seller having to upload the file again.
+      const awbByOrder = new Map([...data.booked, ...data.skipped].filter((r) => r.awb).map((r) => [r.orderId, r.awb]));
+      setOrders((prev) => prev.map((o) => (awbByOrder.has(o.orderId)
+        ? { ...o, booked: true, awb: awbByOrder.get(o.orderId) }
+        : o)));
+      setPicked(new Set());
+      loadHistory();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Booking failed.');
+    } finally {
+      setBooking(false);
+    }
+  };
+
+  const printLabels = async (orderIds, label = 'labels') => {
+    if (!orderIds.length) { setError('No booked parcels to print.'); return; }
+    setPrinting(true); setError('');
+    try {
+      const res = await api.post('/amazon-shipping/labels', { orderIds }, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `amazon-${label}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+      setNotice(`${orderIds.length} label${orderIds.length === 1 ? '' : 's'} downloaded.`);
+      loadHistory();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not build the labels.');
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  const cancel = async (orderId) => {
+    if (!window.confirm(`Cancel the booking for ${orderId}?\n\nThe AWB is cancelled with Xpressbees and the order can be booked again.`)) return;
+    try {
+      await api.post('/amazon-shipping/cancel', { orderId });
+      setNotice(`${orderId} cancelled.`);
+      loadHistory();
+      setOrders((prev) => prev.map((o) => (o.orderId === orderId ? { ...o, booked: false, awb: null } : o)));
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not cancel.');
+    }
+  };
+
+  const justBooked = result ? [...result.booked, ...result.skipped].map((r) => r.orderId) : [];
+
+  return (
+    <div className="az-page">
+      <div className="page-head">
+        <div>
+          <h1>Amazon Shipping</h1>
+          <p className="text-muted">
+            Upload the packing slip from Seller Central, set the weights, and book the parcels
+            with Xpressbees. Each order can only be booked once.
+          </p>
+        </div>
+      </div>
+
+      {config && !config.configured && (
+        <div className="az-alert az-alert-warn">
+          <strong>Xpressbees is not set up yet.</strong>
+          <p>
+            Add these to the backend environment and restart it:{' '}
+            {config.missing.map((m) => <code key={m}>{m}</code>)}
+          </p>
+        </div>
+      )}
+      {config?.courierError && (
+        <div className="az-alert az-alert-warn">
+          Signed in, but the courier list could not be read: {config.courierError}
+        </div>
+      )}
+
+      {/* 1 — the file */}
+      <section className="card az-card">
+        <div className="az-card-head"><span className="az-step">1</span> Packing slip</div>
+        <p className="az-note">
+          In Seller Central: <strong>Orders → Print packing slips</strong>, then save as PDF.
+          One file can hold the whole day.
+        </p>
+        <input ref={fileRef} type="file" accept="application/pdf" onChange={upload} disabled={parsing} />
+        {parsing && <span className="az-busy">Reading…</span>}
+      </section>
+
+      {orders.length > 0 && (
+        <>
+          {/* 2 — weights */}
+          <section className="card az-card">
+            <div className="az-card-head"><span className="az-step">2</span> Weight</div>
+            <div className="az-weight-row">
+              <label>
+                Default for this batch
+                <span className="az-input-wrap">
+                  <input
+                    type="number" min="1" max="50000" value={defaultWeight}
+                    onChange={(e) => setDefaultWeight(e.target.value)}
+                  />
+                  <span className="az-unit">grams</span>
+                </span>
+              </label>
+              <button
+                type="button" className="btn btn-secondary"
+                onClick={() => setOrders((prev) => prev.map((o) => (o.booked ? o : { ...o, weightGrams: Number(defaultWeight) || 500 })))}
+              >
+                Apply to all
+              </button>
+              <span className="az-note">Change any single parcel in the table below.</span>
+            </div>
+          </section>
+
+          {/* 3 — the orders */}
+          <section className="card az-card">
+            <div className="az-card-head">
+              <span className="az-step">3</span> Orders
+              <span className="az-count">{bookable.length} ready · {orders.length - bookable.length} not bookable</span>
+            </div>
+
+            <div className="az-table-wrap">
+              <table className="az-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 34 }}>
+                      <input
+                        type="checkbox"
+                        checked={bookable.length > 0 && picked.size === bookable.length}
+                        onChange={(e) => setPicked(e.target.checked ? new Set(bookable.map((o) => o.orderId)) : new Set())}
+                      />
+                    </th>
+                    <th>Order</th>
+                    <th>Ship to</th>
+                    <th>Item</th>
+                    <th style={{ width: 120 }}>Weight</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((o) => {
+                    const blocked = o.booked || o.problems?.length > 0;
+                    return (
+                      <tr key={o.orderId} className={blocked ? 'is-blocked' : ''}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            disabled={blocked}
+                            checked={picked.has(o.orderId)}
+                            onChange={() => toggle(o.orderId)}
+                          />
+                        </td>
+                        <td>
+                          <div className="mono az-order-id">{o.orderId}</div>
+                          <div className="az-sub">{inr(o.amount)}</div>
+                        </td>
+                        <td>
+                          <div>{o.consigneeName}</div>
+                          <div className="az-sub">
+                            {o.consigneeCity}, {o.consigneeState} {o.consigneePincode}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="mono">{o.sku}</div>
+                          <div className="az-sub">{o.qty} pc</div>
+                        </td>
+                        <td>
+                          {o.booked ? (
+                            <span className="az-sub">{o.weightGrams} g</span>
+                          ) : (
+                            <span className="az-input-wrap az-input-sm">
+                              <input
+                                type="number" min="1" max="50000"
+                                value={o.weightGrams ?? defaultWeight}
+                                onChange={(e) => setWeight(o.orderId, e.target.value)}
+                              />
+                              <span className="az-unit">g</span>
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {o.booked ? (
+                            <>
+                              <span className="az-badge az-badge-ok">Booked</span>
+                              <div className="mono az-sub">{o.awb}</div>
+                            </>
+                          ) : o.problems?.length ? (
+                            <span className="az-badge az-badge-bad" title={o.problems.join(', ')}>
+                              Missing {o.problems[0]}
+                            </span>
+                          ) : (
+                            <span className="az-badge">Ready</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="az-actions">
+              <button className="btn" onClick={book} disabled={booking || printing || !picked.size || !config?.configured}>
+                {booking ? 'Booking…' : `Book ${picked.size} parcel${picked.size === 1 ? '' : 's'}`}
+              </button>
+              {justBooked.length > 0 && (
+                <button className="btn btn-success" onClick={() => printLabels(justBooked, 'labels')} disabled={printing}>
+                  {printing ? 'Building…' : `Download ${justBooked.length} label${justBooked.length === 1 ? '' : 's'}`}
+                </button>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {error && <div className="az-alert az-alert-error">{error}</div>}
+      {notice && <div className="az-alert az-alert-ok">{notice}</div>}
+
+      {result && (
+        <section className="card az-card">
+          <div className="az-card-head">Booking result</div>
+          <div className="az-result">
+            <span className="az-badge az-badge-ok">{result.bookedCount} booked</span>
+            {result.skippedCount > 0 && <span className="az-badge">{result.skippedCount} already booked</span>}
+            {result.failedCount > 0 && <span className="az-badge az-badge-bad">{result.failedCount} failed</span>}
+          </div>
+          {result.failed?.length > 0 && (
+            <ul className="az-fail-list">
+              {result.failed.map((f) => (
+                <li key={f.orderId}><span className="mono">{f.orderId}</span> — {f.error}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Everything booked before, so a label can be printed again weeks later */}
+      {history.length > 0 && (
+        <section className="card az-card">
+          <div className="az-card-head">
+            Booked parcels
+            <span className="az-count">{history.length} shown</span>
+          </div>
+          <div className="az-table-wrap">
+            <table className="az-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>AWB</th>
+                  <th>Ship to</th>
+                  <th>Booked</th>
+                  <th>Label</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((s) => (
+                  <tr key={s.id} className={s.status === 'cancelled' ? 'is-blocked' : ''}>
+                    <td className="mono az-order-id">{s.orderId}</td>
+                    <td className="mono">{s.awb}</td>
+                    <td>
+                      <div>{s.consigneeName}</div>
+                      <div className="az-sub">{s.consigneeCity} {s.consigneePincode}</div>
+                    </td>
+                    <td className="az-sub">{date(s.bookedAt)}</td>
+                    <td>
+                      {s.downloadCount > 0 ? (
+                        <span className="az-badge az-badge-warn" title={`Last downloaded ${date(s.downloadedAt)}`}>
+                          Downloaded {s.downloadCount}×
+                        </span>
+                      ) : (
+                        <span className="az-badge">Not downloaded</span>
+                      )}
+                    </td>
+                    <td className="az-row-actions">
+                      {s.status === 'cancelled' ? (
+                        <span className="az-badge az-badge-bad">Cancelled</span>
+                      ) : (
+                        <>
+                          <button className="btn btn-secondary btn-sm" disabled={printing} onClick={() => printLabels([s.orderId], 'label')}>
+                            {s.downloadCount > 0 ? 'Print again' : 'Print'}
+                          </button>
+                          <button className="btn btn-danger btn-sm" onClick={() => cancel(s.orderId)}>Cancel</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
