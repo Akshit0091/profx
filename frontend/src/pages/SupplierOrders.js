@@ -179,7 +179,7 @@ function leftoverWords(cleaned, matchedVariant, subject, qualifier, courseLtr) {
     rest = strip(rest, qualifier);
   }
   // Remove bracket punctuation and stray symbols, keep words.
-  rest = rest.replace(/[()\[\]{}|,&:;.\-–—?]/g, ' ');
+  rest = rest.replace(/[()[\]{}|,&:;.\-–—?]/g, ' ');
   const words = rest.split(/\s+/).filter(Boolean).filter((w) => {
     const lw = w.toLowerCase();
     if (LEFTOVER_STOPWORDS.includes(lw)) return false;

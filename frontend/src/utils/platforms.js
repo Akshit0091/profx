@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getActivePlatform, setActivePlatform } from './api';
 
 // Display metadata for each platform.
@@ -34,10 +34,14 @@ export function ownsAllPlatforms(user) {
 // Falls back to the first platform the user owns if the stored one isn't allowed.
 // When the user owns all three, 'all' is offered as a leading option.
 export function useActivePlatform(user) {
-  const base = platformsForUser(user);
-  const canAll = ownsAllPlatforms(user);
-  // 'all' leads the list for all-three users.
-  const allowed = canAll ? [ALL_PLATFORM, ...base] : base;
+  const canAll = useMemo(() => ownsAllPlatforms(user), [user]);
+  // 'all' leads the list for all-three users. Memoised because a fresh array
+  // each render made the effect below fire on every render and left
+  // switchPlatform with a new identity every time.
+  const allowed = useMemo(() => {
+    const base = platformsForUser(user);
+    return ownsAllPlatforms(user) ? [ALL_PLATFORM, ...base] : base;
+  }, [user]);
 
   const [platform, setPlatformState] = useState(() => {
     const stored = getActivePlatform();
