@@ -26,6 +26,8 @@ export default function AmazonShipping() {
   const [linkResult, setLinkResult] = useState(null);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyError, setHistoryError] = useState('');
+  const [pickedLabels, setPickedLabels] = useState(() => new Set());
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const fileRef = useRef(null);
@@ -38,8 +40,10 @@ export default function AmazonShipping() {
 
   const loadHistory = useCallback(() => {
     api.get('/amazon-shipping')
-      .then(({ data }) => setHistory(data.shipments || []))
-      .catch(() => {});
+      .then(({ data }) => { setHistory(data.shipments || []); setHistoryError(''); })
+      .catch((err) => setHistoryError(
+        err.response?.data?.error || 'The list of booked parcels could not be loaded.'
+      ));
   }, []);
 
   useEffect(() => { loadConfig(); loadHistory(); }, [loadConfig, loadHistory]);
@@ -78,6 +82,20 @@ export default function AmazonShipping() {
     if (next.has(orderId)) next.delete(orderId); else next.add(orderId);
     return next;
   });
+
+  const toggleLabel = (orderId) => setPickedLabels((prev) => {
+    const next = new Set(prev);
+    if (next.has(orderId)) next.delete(orderId); else next.add(orderId);
+    return next;
+  });
+
+  // A cancelled parcel has no label worth printing, so "all" means all the
+  // live ones rather than every row on screen.
+  const printable = history.filter((s) => s.status !== 'cancelled');
+  const allLabelsPicked = printable.length > 0 && printable.every((s) => pickedLabels.has(s.orderId));
+  const toggleAllLabels = () => setPickedLabels(
+    allLabelsPicked ? new Set() : new Set(printable.map((s) => s.orderId))
+  );
 
   const setWeight = (orderId, grams) => setOrders((prev) => prev.map(
     (o) => (o.orderId === orderId ? { ...o, weightGrams: grams } : o)
@@ -420,20 +438,51 @@ export default function AmazonShipping() {
               ))}
             </ul>
           )}
+          {/* Every one refused as a duplicate means the batch was booked in the
+              panel, not that booking is broken. Say so, and say what to do. */}
+          {result.bookedCount === 0 && result.failed?.length > 0
+            && result.failed.every((f) => /already booked/i.test(f.error)) && (
+            <p className="az-note">
+              All of these are already booked at Xpressbees, so there was nothing left to book.
+              To print their labels from here, export them in the panel and use{' '}
+              <strong>Import AWBs from Xpressbees</strong> above.
+            </p>
+          )}
         </section>
       )}
 
-      {/* Everything booked before, so a label can be printed again weeks later */}
-      {history.length > 0 && (
-        <section className="card az-card">
-          <div className="az-card-head">
-            Booked parcels
-            <span className="az-count">{history.length} shown</span>
-          </div>
+      {/* Everything booked before, so a label can be printed again weeks later.
+          Always on screen: a list that disappears when it is empty cannot be
+          told apart from one that failed to load. */}
+      <section className="card az-card">
+        <div className="az-card-head">
+          Booked parcels
+          {history.length > 0 && <span className="az-count">{history.length} shown</span>}
+        </div>
+
+        {historyError && <div className="az-alert az-alert-error">{historyError}</div>}
+
+        {!historyError && history.length === 0 && (
+          <p className="az-note">
+            Nothing booked yet. Parcels booked here — or imported from the Xpressbees
+            panel — are listed here so their labels can be printed again later.
+          </p>
+        )}
+
+        {history.length > 0 && (
+          <>
           <div className="az-table-wrap">
             <table className="az-table">
               <thead>
                 <tr>
+                  <th className="az-tick">
+                    <input
+                      type="checkbox"
+                      checked={allLabelsPicked}
+                      onChange={toggleAllLabels}
+                      aria-label="Select every parcel"
+                    />
+                  </th>
                   <th>Order</th>
                   <th>AWB</th>
                   <th>Ship to</th>
@@ -445,6 +494,16 @@ export default function AmazonShipping() {
               <tbody>
                 {history.map((s) => (
                   <tr key={s.id} className={s.status === 'cancelled' ? 'is-blocked' : ''}>
+                    <td className="az-tick">
+                      {s.status !== 'cancelled' && (
+                        <input
+                          type="checkbox"
+                          checked={pickedLabels.has(s.orderId)}
+                          onChange={() => toggleLabel(s.orderId)}
+                          aria-label={`Select ${s.orderId}`}
+                        />
+                      )}
+                    </td>
                     <td className="mono az-order-id">{s.orderId}</td>
                     <td className="mono">{s.awb}</td>
                     <td>
@@ -478,8 +537,27 @@ export default function AmazonShipping() {
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+
+          <div className="az-actions">
+            <button
+              className="btn"
+              disabled={printing || !pickedLabels.size}
+              onClick={() => printLabels([...pickedLabels], 'labels')}
+            >
+              {printing ? 'Building…'
+                : pickedLabels.size
+                  ? `Print ${pickedLabels.size} label${pickedLabels.size === 1 ? '' : 's'}`
+                  : 'Print selected labels'}
+            </button>
+            {pickedLabels.size > 0 && (
+              <button className="btn btn-secondary" onClick={() => setPickedLabels(new Set())} disabled={printing}>
+                Clear
+              </button>
+            )}
+          </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
