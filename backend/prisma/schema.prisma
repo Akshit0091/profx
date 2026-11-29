@@ -370,6 +370,11 @@ model AmazonShipment {
   status   String    @default("booked") // booked | cancelled
   bookedAt DateTime  @default(now())
 
+  // Where the AWB came from. "profx" booked it through this app; "imported"
+  // means it was booked in the Xpressbees panel and the number was brought
+  // across from an export, because the franchise API cannot be asked for it.
+  source   String    @default("profx") // profx | imported
+
   // Reprinting is normal — a label smudges, a parcel is repacked — so this
   // counts rather than latches, and the page can say "printed twice before".
   downloadedAt   DateTime?

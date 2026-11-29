@@ -299,6 +299,24 @@ so a half-filled `.env` shows up as a banner rather than as a failed booking.
 5. **Download labels** — one branded A4 page per parcel, and the page records
    that they were printed so a reprint is visibly a reprint.
 
+### Orders booked in the Xpressbees panel
+
+A parcel booked directly in the panel is refused here as *"ID already in use"*:
+Xpressbees keeps its own index on the order id, so nothing is double-booked.
+It cannot be asked which AWB that order got, either — every endpoint in the
+franchise API takes an AWB as input or returns one with no order id beside it.
+
+So the pairing comes from the panel's own export:
+
+1. Upload the packing slip as usual, so the page has the addresses.
+2. In the Xpressbees panel, **Booking → Export**.
+3. **Import AWBs from Xpressbees** on the page, and upload that file.
+
+Columns are found by the shape of their values — an Amazon order id and a
+14-digit AWB are both hard to mistake — so a renamed or reordered export keeps
+working. Orders in the export that are not in the slip are reported and
+ignored, and an order already on record keeps the AWB it has.
+
 ### An order is only booked once
 
 `AmazonShipment` has a unique index on `(userId, orderId)`. A second attempt is

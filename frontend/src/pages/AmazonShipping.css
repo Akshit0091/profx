@@ -176,3 +176,8 @@
   line-height: 1.6;
   color: var(--text-muted);
 }
+
+/* Importing AWBs booked in the courier's own panel. A label dressed as a
+   button, because the input behind it has to stay a file input. */
+.az-link-btn { cursor: pointer; margin: 0; }
+.az-link-note { margin: 10px 0 0; }
