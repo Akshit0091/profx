@@ -181,3 +181,6 @@
    button, because the input behind it has to stay a file input. */
 .az-link-btn { cursor: pointer; margin: 0; }
 .az-link-note { margin: 10px 0 0; }
+
+/* The tick column in the booked-parcels table. */
+.az-table th.az-tick, .az-table td.az-tick { width: 30px; padding-right: 0; }
