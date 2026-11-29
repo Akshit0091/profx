@@ -1,3 +1,8 @@
+/* Layout for the generator pages — Bedsheet Images and Cushion Images share it,
+   because they are the same page with different prompts behind them. The `bs-`
+   prefix is historical: it was written for the bedsheets and kept when the
+   cushions arrived rather than renaming every class in both files. */
+
 .bs-page { max-width: 1180px; margin: 0 auto; padding: 8px 4px 32px; }
 .bs-page h1 { margin: 0 0 4px; }
 .bs-sub {
