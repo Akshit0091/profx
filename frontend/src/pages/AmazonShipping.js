@@ -172,6 +172,17 @@ export default function AmazonShipping() {
           Signed in, but the courier list could not be read: {config.courierError}
         </div>
       )}
+      {config?.configured && !config.courierError && config.couriers?.length > 0 && (
+        <p className="az-courier">
+          Booking as{' '}
+          <strong>
+            {config.couriers.find((c) => String(c.id) === String(config.resolvedCourierId))?.name
+              || config.defaults?.service}
+          </strong>{' '}
+          (courier {config.resolvedCourierId}). This account also offers:{' '}
+          {config.couriers.map((c) => `${c.id} ${c.name}`).join(', ')}.
+        </p>
+      )}
 
       {/* 1 — the file */}
       <section className="card az-card">
