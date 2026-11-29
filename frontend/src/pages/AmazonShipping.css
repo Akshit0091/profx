@@ -167,3 +167,12 @@
   .az-table th, .az-table td { padding: 7px 6px; }
   .az-row-actions { flex-direction: column; }
 }
+
+/* Which courier a booking will actually use — the first thing worth knowing
+   when one is refused. */
+.az-courier {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}

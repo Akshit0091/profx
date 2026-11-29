@@ -233,6 +233,40 @@ async function trackShipment(awb) {
   return data.tracking_data || {};
 }
 
+/**
+ * The courier's refusals in words a seller can act on.
+ *
+ * Neither of the two seen most often is in the published documentation, so
+ * what they mean is written down here rather than left for the next person to
+ * work out from a red line on screen. The original text is kept on the end:
+ * a guess about a message should never hide the message.
+ */
+function explainError(message) {
+  const raw = String(message || '').trim();
+
+  // Xpressbees keeps its own index on the `id` we send, so an order it has
+  // already seen is refused outright. Nothing was booked twice — it simply
+  // refuses to. The AWB for it lives in their panel, not in a reply to us.
+  if (/already in use|duplicate/i.test(raw)) {
+    return 'Already booked at Xpressbees under this order id, so nothing was booked again. '
+      + 'If it was booked outside ProfX, the AWB is in the Xpressbees panel.';
+  }
+
+  // The franchise is allotted AWB numbers in batches. Run out, or pick a
+  // courier the account has no series for, and the booking dies here.
+  if (/awb list empty|no awb|awb not available/i.test(raw)) {
+    return 'Xpressbees has no AWB numbers left to give this account for this service. '
+      + 'Ask them to allot more, or check the courier is the right one. '
+      + `(Xpressbees said: ${raw})`;
+  }
+
+  if (/pincode|serviceab/i.test(raw)) {
+    return `Xpressbees does not serve that pincode on this service. (Xpressbees said: ${raw})`;
+  }
+
+  return raw;
+}
+
 /** The pickup and return address, from the environment. */
 function shipperFromEnv() {
   return {
@@ -260,7 +294,7 @@ function missingConfig() {
 }
 
 module.exports = {
-  isConfigured, missingConfig, shipperFromEnv,
+  isConfigured, missingConfig, shipperFromEnv, explainError,
   getToken, listCouriers, resolveCourierId,
   createShipment, cancelShipment, trackShipment,
   BASE_URL,

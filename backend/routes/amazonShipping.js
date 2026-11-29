@@ -90,10 +90,12 @@ router.get('/config', async (req, res) => {
   const missing = xpressbees.missingConfig();
   const shipper = xpressbees.shipperFromEnv();
   let couriers = [];
+  let resolvedCourierId = null;
   let courierError = null;
   if (!missing.length) {
     try {
       couriers = await xpressbees.listCouriers();
+      resolvedCourierId = await xpressbees.resolveCourierId();
     } catch (err) {
       courierError = err.message;
     }
@@ -103,6 +105,7 @@ router.get('/config', async (req, res) => {
     missing,
     shipper: { ...shipper, phone: shipper.phone ? `…${shipper.phone.slice(-4)}` : '' },
     couriers,
+    resolvedCourierId,
     courierError,
     defaults: {
       weightGrams: DEFAULT_WEIGHT,
@@ -271,7 +274,7 @@ router.post('/book', async (req, res) => {
           continue;
         }
         console.error(`Booking failed for ${orderId}:`, err.message);
-        failed.push({ orderId, error: err.message });
+        failed.push({ orderId, error: xpressbees.explainError(err.message) });
       }
     }
 
