@@ -124,24 +124,50 @@ async function listCouriers({ refresh = false } = {}) {
 /**
  * The courier id to book with.
  *
- * Ids differ between accounts, so the name is what is matched on, and
- * XPRESSBEES_COURIER_ID overrides the lot when an account needs a specific
- * service that the name cannot pick out.
+ * Matching is on the name, because ids differ between accounts. It is strict
+ * about it for a reason: an account can offer "B2B SURFACE", "B2C SURFACE"
+ * and "B2C AIR" at once, and a loose search for "surface" takes whichever
+ * comes back first. That is how a shop sending parcels to customers ended up
+ * booking B2B, where it had no AWB numbers allotted at all, and every booking
+ * died on "AWB list empty" — a failure that says nothing about the cause.
+ *
+ * So: an exact name wins; otherwise every word of the preference must appear;
+ * and a preference matching several couriers is refused by name rather than
+ * guessed at. XPRESSBEES_COURIER_ID skips the lot.
  */
-async function resolveCourierId(preference = process.env.XPRESSBEES_SERVICE || 'surface') {
+const DEFAULT_SERVICE = 'b2c surface';
+
+/** Lower case, punctuation flattened to single spaces: "B2C-Surface" -> "b2c surface". */
+function normalise(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+async function resolveCourierId(preference = process.env.XPRESSBEES_SERVICE || DEFAULT_SERVICE) {
   const override = process.env.XPRESSBEES_COURIER_ID;
   if (override) return String(override);
 
   const couriers = await listCouriers();
   if (!couriers.length) throw new Error('Xpressbees listed no couriers for this account');
 
-  const wanted = String(preference).toLowerCase();
-  const hit = couriers.find((c) => String(c.name || '').toLowerCase().includes(wanted));
-  if (hit) return String(hit.id);
+  const wanted = normalise(preference);
+  const named = couriers.map((c) => ({ id: String(c.id), name: String(c.name || ''), key: normalise(c.name) }));
 
-  throw new Error(
-    `No Xpressbees courier matching "${preference}". Available: ${couriers.map((c) => `${c.id} ${c.name}`).join(', ')}`
-  );
+  const exact = named.find((c) => c.key === wanted);
+  if (exact) return exact.id;
+
+  const words = wanted.split(' ').filter(Boolean);
+  const all = named.filter((c) => words.every((w) => c.key.split(' ').includes(w)));
+  if (all.length === 1) return all[0].id;
+
+  const offered = named.map((c) => `${c.id} ${c.name}`).join(', ');
+  if (all.length > 1) {
+    throw new Error(
+      `"${preference}" matches more than one Xpressbees courier: ${all.map((c) => `${c.id} ${c.name}`).join(', ')}. `
+      + 'Name it exactly in XPRESSBEES_SERVICE, or set XPRESSBEES_COURIER_ID.'
+    );
+  }
+
+  throw new Error(`No Xpressbees courier matching "${preference}". Available: ${offered}`);
 }
 
 /**
@@ -296,6 +322,6 @@ function missingConfig() {
 module.exports = {
   isConfigured, missingConfig, shipperFromEnv, explainError,
   getToken, listCouriers, resolveCourierId,
-  createShipment, cancelShipment, trackShipment,
+  createShipment, cancelShipment, trackShipment, DEFAULT_SERVICE,
   BASE_URL,
 };
