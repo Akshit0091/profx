@@ -14,6 +14,14 @@ const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric
  * such and cannot be picked, and the labels can be printed again afterwards
  * as often as needed.
  */
+// The carriers the label reader knows by name, so a seller's pick and a name
+// read off a label are the same string and group together in the list above.
+const CARRIERS = [
+  'India Post', 'Xpressbees', 'DTDC', 'Delhivery', 'Blue Dart', 'Ekart',
+  'Shadowfax', 'Ecom Express', 'Smart Express', 'Professional Couriers',
+  'Trackon', 'Gati', 'Safexpress', 'Amazon Shipping', 'Shiprocket',
+];
+
 export default function AmazonShipping() {
   const [config, setConfig] = useState(null);
   const [orders, setOrders] = useState([]);
@@ -24,6 +32,9 @@ export default function AmazonShipping() {
   const [printing, setPrinting] = useState(false);
   const [linking, setLinking] = useState(false);
   const [linkResult, setLinkResult] = useState(null);
+  // Who the seller says is carrying these, for the labels and the spreadsheet
+  // exports that name nobody. Blank means "whatever the document says".
+  const [statedCourier, setStatedCourier] = useState('');
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState('');
@@ -144,14 +155,14 @@ export default function AmazonShipping() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (!orders.length) { setError('Upload the packing slip first, then the export.'); return; }
-
     setLinking(true); setError(''); setNotice(''); setLinkResult(null);
     try {
       const form = new FormData();
       form.append('file', file);
       form.append('orders', JSON.stringify(orders));
       form.append('defaultWeightGrams', String(Number(defaultWeight) || 500));
+      // Only sent when the seller picked one; the label's own answer wins.
+      if (statedCourier) form.append('courier', statedCourier);
       const { data } = await api.post('/amazon-shipping/link-awb', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -266,10 +277,28 @@ export default function AmazonShipping() {
           Xpressbees panel works too, though it only carries the AWB. Either way the parcels
           are matched by order id, so their labels can be printed from this page.
         </p>
-        <label className="btn btn-secondary az-link-btn">
-          {linking ? 'Reading…' : 'Import AWBs from a label or export'}
-          <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
-        </label>
+        <div className="az-import-row">
+          <label className="btn btn-secondary az-link-btn">
+            {linking ? 'Reading…' : 'Import AWBs from a label or export'}
+            <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
+          </label>
+          <label className="az-carrier-pick">
+            <span>Carried by</span>
+            <select
+              value={statedCourier}
+              onChange={(e) => setStatedCourier(e.target.value)}
+              disabled={linking}
+            >
+              <option value="">Read it off the label</option>
+              {CARRIERS.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="az-note az-link-note">
+          A label that names its courier is believed over this. Pick one for the labels
+          that name nobody, and for panel exports, which never do — otherwise the
+          carrier is left blank rather than guessed.
+        </p>
       </section>
 
       {orders.length > 0 && (

@@ -258,12 +258,19 @@ function drawCourierBlock(page, { x, y, shipment, consigner, fonts }) {
   //
   // Clipped to the space before the marketplace mark, so a name longer than
   // any seen so far cannot run underneath it.
-  const courierName = safe(shipment.courier || 'XPRESSBEES').toUpperCase();
+  // A parcel booked here went out through the courier this app books with, so
+  // that name may stand in when the row does not carry one. A parcel booked
+  // somewhere else can be with anybody -- India Post, DTDC, whoever the panel
+  // offered that morning -- and printing "XPRESSBEES" on it is not a default,
+  // it is a false statement on the document that travels with the parcel and
+  // the first thing a sorter reads. Better to say nothing than the wrong name.
+  const bookedHere = shipment.source !== 'imported';
+  const courierName = safe(shipment.courier || (bookedHere ? 'XPRESSBEES' : '')).toUpperCase();
   const courierRoom = 251;
   page.drawText(clip(courierName, fonts.bold, 17, courierRoom), {
     x: left, y: head.top - 24, size: 17, font: fonts.bold, color: INK, characterSpacing: 0.8,
   });
-  page.drawText(clip(safe(shipment.service || 'SURFACE'), fonts.bold, 10, courierRoom), {
+  page.drawText(clip(safe(shipment.service || (bookedHere ? 'SURFACE' : '')), fonts.bold, 10, courierRoom), {
     x: left, y: head.top - 39, size: 10, font: fonts.bold, color: MUTED, characterSpacing: 2,
   });
 

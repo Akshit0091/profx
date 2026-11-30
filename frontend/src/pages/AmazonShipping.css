@@ -187,3 +187,8 @@
 
 /* Which carriers an import turned up, under the counts it reported. */
 .az-carriers { margin-top: 8px; }
+
+/* The import control and the carrier it should assume, side by side. */
+.az-import-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.az-carrier-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
+.az-carrier-pick select { padding: 7px 10px; font-size: 13px; }
