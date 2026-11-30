@@ -299,23 +299,73 @@ so a half-filled `.env` shows up as a banner rather than as a failed booking.
 5. **Download labels** — one branded A4 page per parcel, and the page records
    that they were printed so a reprint is visibly a reprint.
 
-### Orders booked in the Xpressbees panel
+### Orders booked somewhere other than this page
 
-A parcel booked directly in the panel is refused here as *"ID already in use"*:
-Xpressbees keeps its own index on the order id, so nothing is double-booked.
-It cannot be asked which AWB that order got, either — every endpoint in the
-franchise API takes an AWB as input or returns one with no order id beside it.
+A parcel booked directly in a courier panel is refused here as *"ID already in
+use"*: the courier keeps its own index on the order id, so nothing is
+double-booked. It cannot be asked which AWB that order got, either — every
+endpoint in the Xpressbees franchise API takes an AWB as input or returns one
+with no order id beside it.
 
-So the pairing comes from the panel's own export:
+So the AWB has to be brought across. **Import AWBs from a label or export**
+takes either kind of file, and the bytes decide which it is, not the file name:
 
-1. Upload the packing slip as usual, so the page has the addresses.
-2. In the Xpressbees panel, **Booking → Export**.
-3. **Import AWBs from Xpressbees** on the page, and upload that file.
+1. Upload the packing slip as usual, so the page has the addresses and SKUs.
+2. Upload one of:
+   - **the label PDF** the courier or aggregator gave you — the better option,
+     because it carries the carrier's name as well as the AWB;
+   - **a Booking → Export** spreadsheet from the Xpressbees panel, which
+     carries the AWB alone.
+
+Orders in the file that are not in the slip are reported and ignored, and an
+order already on record keeps the AWB it has. If a row was imported earlier
+from a spreadsheet and had no carrier, a label for the same parcel fills that
+in — the AWB is never touched.
+
+#### What a label PDF is read for
+
+One parcel per page, or several labels printed to a sheet; the labels on a
+sheet are told apart by where they sit on it. From each one:
+
+| Read | How |
+| --- | --- |
+| Order id | `Order Id #SPX40201854582957110`, `Ref. No: SPX-405-5883487-5373116`, `Order No: 403-...` — with or without the `SPX`, with or without the dashes |
+| Carrier | a stated `Courier Name:` first, otherwise the branding line, matched against a list of Indian couriers |
+| Service | whatever is left of that line — `PARCEL DOMESTIC`, `B2C` |
+| AWB | four rules, in order of trust (below) |
+
+The AWB is the one value that must not be guessed, because a wrong one sends a
+parcel to the wrong address. It is taken only when the label effectively states
+it:
+
+1. **Captioned** — `AWB No: MS670181915IN`. An `E-Way Bill` caption is
+   explicitly excluded; that is a GST document number.
+2. **A postal article number** — `MS670181915IN`, the UPU's
+   two-letters-nine-digits-country form.
+3. **The head of the barcode** — couriers encode routing data after the AWB, so
+   a short number printed beside a long barcode payload that begins with those
+   same characters is the AWB. This is how the Smart Express form, which prints
+   it nowhere else, is read.
+4. **The only long number on the page** — for labels that print it under a
+   barcode with no caption. Phones, pincodes, order ids, GST numbers and
+   twelve-digit e-way bills are excluded first, and this fires *only* when
+   exactly one candidate is left.
+
+A page no rule fits is reported with the reason, never filled in from elsewhere
+on the sheet. The same goes for a label whose order appears twice with two
+different AWBs: neither is taken.
+
+Carriers recognised by name: India Post, Smart Express, Xpressbees, Delhivery,
+DTDC, Blue Dart, Ekart, Shadowfax, Ecom Express, Amazon Shipping, Professional
+Couriers, Trackon, Gati, Safexpress, Shiprocket, XpressDel, Shypmax. A label
+that names none of them still imports; the carrier is left unknown rather than
+guessed, and a reprint is headed with the courier this app books through.
+
+#### Spreadsheet exports
 
 Columns are found by the shape of their values — an Amazon order id and a
 14-digit AWB are both hard to mistake — so a renamed or reordered export keeps
-working. Orders in the export that are not in the slip are reported and
-ignored, and an order already on record keeps the AWB it has.
+working.
 
 ### An order is only booked once
 

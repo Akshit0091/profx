@@ -249,8 +249,23 @@ function drawCourierBlock(page, { x, y, shipment, consigner, fonts }) {
 
   // ── header: who is carrying it, where it came from, what to collect ──
   const head = band(BANDS.header);
-  page.drawText('XPRESSBEES', { x: left, y: head.top - 24, size: 17, font: fonts.bold, color: INK, characterSpacing: 0.8 });
-  page.drawText(safe(shipment.service || 'SURFACE'), { x: left, y: head.top - 39, size: 10, font: fonts.bold, color: MUTED, characterSpacing: 2 });
+
+  // The courier is whoever is actually carrying the parcel, which is not
+  // always the one this app books through: a parcel booked in a panel can go
+  // out by India Post or Smart Express, and the label it was read from says
+  // so. Falling back to Xpressbees is right for everything booked here and
+  // for older rows recorded before the courier was kept.
+  //
+  // Clipped to the space before the marketplace mark, so a name longer than
+  // any seen so far cannot run underneath it.
+  const courierName = safe(shipment.courier || 'XPRESSBEES').toUpperCase();
+  const courierRoom = 251;
+  page.drawText(clip(courierName, fonts.bold, 17, courierRoom), {
+    x: left, y: head.top - 24, size: 17, font: fonts.bold, color: INK, characterSpacing: 0.8,
+  });
+  page.drawText(clip(safe(shipment.service || 'SURFACE'), fonts.bold, 10, courierRoom), {
+    x: left, y: head.top - 39, size: 10, font: fonts.bold, color: MUTED, characterSpacing: 2,
+  });
 
   const prepaid = String(shipment.paymentType || 'prepaid').toLowerCase() !== 'cod';
   const badgeW = 132;
@@ -377,7 +392,7 @@ function drawCourierBlock(page, { x, y, shipment, consigner, fonts }) {
 /**
  * One branded A4 page per shipment.
  *
- * @param {object[]} shipments  booked orders: awb, orderId, sku, title, qty,
+ * @param {object[]} shipments  booked orders: awb, orderId, courier, sku, title, qty,
  *                              weightGrams, consignee*, paymentType, service
  * @param {object}   consigner  the return address
  * @returns {Promise<Uint8Array>} the PDF

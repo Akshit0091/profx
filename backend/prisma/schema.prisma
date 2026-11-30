@@ -367,6 +367,13 @@ model AmazonShipment {
   service         String?
   courierLabelUrl String?
 
+  // Who is actually carrying it, as the label said. A parcel booked outside
+  // ProfX can go by any courier the panel offered that day — India Post,
+  // Smart Express — so this is read off the label rather than assumed from
+  // configuration. Null means the label named nobody this app recognises, and
+  // a reprint then falls back to the courier it books through.
+  courier         String?
+
   status   String    @default("booked") // booked | cancelled
   bookedAt DateTime  @default(now())
 

@@ -184,3 +184,6 @@
 
 /* The tick column in the booked-parcels table. */
 .az-table th.az-tick, .az-table td.az-tick { width: 30px; padding-right: 0; }
+
+/* Which carriers an import turned up, under the counts it reported. */
+.az-carriers { margin-top: 8px; }
