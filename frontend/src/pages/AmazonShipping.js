@@ -481,8 +481,9 @@ export default function AmazonShipping() {
             && result.failed.every((f) => /already booked/i.test(f.error)) && (
             <p className="az-note">
               All of these are already booked at Xpressbees, so there was nothing left to book.
-              To print their labels from here, export them in the panel and use{' '}
-              <strong>Import AWBs from Xpressbees</strong> above.
+              To print their labels from here, use{' '}
+              <strong>Import AWBs from a label or export</strong> above. The label the
+              courier gave you is enough — no need to export anything.
             </p>
           )}
         </section>
