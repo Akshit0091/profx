@@ -254,7 +254,15 @@ function findAwb(lines, orderIds) {
   // Its caption is removed before the captioned search so it cannot claim the
   // next value on the page; anything on a later line is left to the rules
   // below, which is how the Smart Express form is read.
-  const captioned = joined.replace(/e[-_\s]*way\s*bill[^\n]*/gi, ' ');
+  let captioned = joined.replace(/e[-_\s]*way\s*bill[^\n]*/gi, ' ');
+
+  // Amazon's own captioned numbers, removed outright. "Order Item ID" is a
+  // fourteen-digit number that no rule below could tell from a courier's
+  // docket, so it is taken off the page rather than ranked against one. The
+  // guard above should mean a slip never reaches here at all; this is the
+  // second lock, for a label that happens to quote one.
+  captioned = captioned.replace(/order\s*item\s*id[^\n]*/gi, ' ');
+  captioned = captioned.replace(/\b(?:asin|fnsku|fsn)\b[^\n]*/gi, ' ');
 
   const labelled = captioned.match(AWB_LABELLED);
   if (labelled) return { awb: labelled[1].toUpperCase(), how: 'stated on the label' };
@@ -264,7 +272,7 @@ function findAwb(lines, orderIds) {
 
   // Digits of each order id, so a stretch of one can never be taken for an AWB.
   const orderDigits = orderIds.map((id) => id.replace(/-/g, ''));
-  const tokens = [...new Set(joined.match(TOKEN_RE) || [])]
+  const tokens = [...new Set(captioned.match(TOKEN_RE) || [])]
     .filter((t) => /\d/.test(t))
     .filter((t) => !orderDigits.some((d) => t.includes(d)))
     .filter((t) => !/^SPX/i.test(t));
@@ -321,6 +329,31 @@ async function parseCourierLabels(buffer) {
     throw new Error(`That file could not be read as a PDF: ${err.message}`);
   }
   if (!pages.length) throw new Error('That PDF has no pages in it.');
+
+  // A packing slip is not a label, and must never be read as one.
+  //
+  // Both carry the order id, so the reader below is perfectly happy to work
+  // through a slip -- and a slip has a fourteen-digit "Order Item ID" on it,
+  // which is exactly the shape the last-resort AWB rule looks for. The result
+  // was an Amazon line-item number recorded and printed as a tracking number:
+  // a parcel that cannot be traced, on a row that says it is already booked.
+  //
+  // Amazon's own captions are what give a slip away. A courier's label has no
+  // reason to carry any of them.
+  const whole = pages.map((lines) => lines.map((l) => l.text).join('\n')).join('\n');
+  const slipMarks = [
+    /Order Item ID:/i,
+    /Grand total:/i,
+    /Quantity\s+Product Details/i,
+    /Declaration Letter/i,
+  ].filter((re) => re.test(whole)).length;
+  if (slipMarks >= 2) {
+    throw new Error(
+      'That looks like an Amazon packing slip, not a courier label. '
+      + 'Upload it under "Packing slip" instead \u2014 this box wants the label your '
+      + 'courier gave you, which is the only document carrying the AWB.',
+    );
+  }
 
   const pairs = [];
   const unreadable = [];

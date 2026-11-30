@@ -74,7 +74,11 @@ function toLabelShipment(row) {
     qty: row.qty,
     weightGrams: row.weightGrams,
     courier: row.courier || null,
-    service: row.service || 'SURFACE',
+    service: row.service || null,
+    // Whether this parcel went out through the courier ProfX books with, or
+    // was booked somewhere else. The renderer may only fall back to the
+    // configured courier's name for the former.
+    source: row.source,
     paymentType: row.paymentType,
     collectAmount: row.collectAmount,
     date: new Date(row.bookedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -317,9 +321,13 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
     } catch (err) {
       return res.status(400).json({ error: 'The orders from the packing slip could not be read' });
     }
-    if (!Array.isArray(orders) || !orders.length) {
-      return res.status(400).json({ error: 'Upload the packing slip first — the AWB export has no addresses in it' });
-    }
+    if (!Array.isArray(orders)) orders = [];
+    // No packing slip is fine. A label names a parcel and says who is
+    // carrying it, which is all that is needed to fill in a parcel already on
+    // record — and filling those in is the whole reason someone imports a
+    // label. Only a parcel this app has never seen needs the slip, because
+    // only the slip carries the delivery address, and that is said per parcel
+    // below rather than refused for the whole upload here.
 
     // One upload, two kinds of answer. A PDF is the courier's own label, which
     // carries the AWB and says who is carrying it; anything else is a
@@ -336,6 +344,16 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
       return res.status(400).json({ error: err.message });
     }
 
+    // Who the seller says is carrying these, for labels that name nobody —
+    // and for spreadsheet exports, which never name anyone at all. It is only
+    // consulted where the document itself was silent, so it can fill a gap
+    // but never contradict the label.
+    const stated = String(req.body?.courier || '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40) || null;
+
     const bySlip = new Map(orders.map((o) => [String(o.orderId || ''), o]));
     const fallbackWeight = Number(req.body?.defaultWeightGrams) || DEFAULT_WEIGHT;
 
@@ -348,10 +366,9 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
 
     for (const { orderId, awb, courier, service, partner } of parsed.pairs) {
       const order = bySlip.get(orderId);
-      // In the export but not in this packing slip: another day's parcel, or
-      // another marketplace's. Not an error, just not ours to record now.
-      if (!order) { unknown.push({ orderId, awb }); continue; }
 
+      // The parcel is looked up before the slip is missed: a row already on
+      // record needs nothing from a slip, and that is the common case here.
       const prior = await prisma.amazonShipment.findUnique({
         where: { userId_orderId: { userId, orderId } },
       });
@@ -360,18 +377,26 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
         // travelling under. But a row imported from a spreadsheet knows no
         // courier, and a label for the same parcel does, so that much is
         // filled in. Nothing here changes where the parcel is going.
-        if (prior.awb === awb && courier && !prior.courier) {
+        if (prior.awb === awb && (courier || stated) && !prior.courier) {
           await prisma.amazonShipment.update({
             where: { id: prior.id },
-            data: { courier, ...(service ? { service: service.toUpperCase() } : {}) },
+            data: {
+              courier: courier || stated,
+              ...(service ? { service: service.toUpperCase() } : {}),
+            },
           });
-          named.push({ orderId, courier });
+          named.push({ orderId, courier: courier || stated });
         }
         already.push({
           orderId, awb: prior.awb, same: prior.awb === awb, courier: courier || prior.courier,
         });
         continue;
       }
+
+      // Not on record, and no slip to build it from. A label carries the AWB
+      // and the carrier but never the delivery address, so a parcel this app
+      // has not met cannot be created from one alone.
+      if (!order) { unknown.push({ orderId, awb }); continue; }
 
       const problems = validate(order);
       if (problems.length) {
@@ -401,11 +426,15 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
             consigneeState: order.consigneeState,
             consigneePincode: String(order.consigneePincode),
             awb,
-            // Who the label named, and what it called the service. A panel
-            // spreadsheet says neither, so the configured service stands and
-            // the courier is left unknown rather than assumed.
-            courier: courier || null,
-            service: (service || process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
+            // What the label said, else what the seller said it was. Both
+            // beat a guess, and neither is invented: a spreadsheet export
+            // names no carrier at all, so without the seller saying so there
+            // is nothing here to know.
+            courier: courier || stated || null,
+            // Only the service the label itself stated. Falling back to the
+            // Xpressbees service here would print "B2C SURFACE" on an India
+            // Post parcel, which is a claim about a company not carrying it.
+            service: service ? service.toUpperCase() : null,
             source: 'imported',
           },
         });
