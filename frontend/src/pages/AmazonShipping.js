@@ -253,6 +253,25 @@ export default function AmazonShipping() {
         {parsing && <span className="az-busy">Reading…</span>}
       </section>
 
+      {/* Deliberately outside the `orders.length > 0` gate below. A parcel
+          booked in someone else's panel has an AWB already, and its label is
+          the proof of it — so requiring a packing slip first would be demanding
+          a file that answers nothing, to reach the one control that does. */}
+      <section className="card az-card">
+        <div className="az-card-head">Booked somewhere else?</div>
+        <p className="az-note">
+          No need for anything above. Upload the <strong>label PDF</strong> the courier gave
+          you — one parcel per page, or several to a sheet — and the AWB and the carrier are
+          read straight off it. A <strong>Booking → Export</strong> spreadsheet from the
+          Xpressbees panel works too, though it only carries the AWB. Either way the parcels
+          are matched by order id, so their labels can be printed from this page.
+        </p>
+        <label className="btn btn-secondary az-link-btn">
+          {linking ? 'Reading…' : 'Import AWBs from a label or export'}
+          <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
+        </label>
+      </section>
+
       {orders.length > 0 && (
         <>
           {/* 2 — weights */}
@@ -375,18 +394,7 @@ export default function AmazonShipping() {
                   {printing ? 'Building…' : `Download ${justBooked.length} label${justBooked.length === 1 ? '' : 's'}`}
                 </button>
               )}
-              <label className="btn btn-secondary az-link-btn">
-                {linking ? 'Reading…' : 'Import AWBs from a label or export'}
-                <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
-              </label>
             </div>
-            <p className="az-note az-link-note">
-              Booked some of these somewhere else already? Upload the <strong>label PDF</strong> the
-              courier gave you — one parcel per page, or several to a sheet — and the AWB and the
-              carrier are read straight off it. A <strong>Booking → Export</strong> spreadsheet from
-              the Xpressbees panel works too, though it only carries the AWB. Either way the parcels
-              are matched by order id, so the labels can still be printed from this page.
-            </p>
           </section>
         </>
       )}
