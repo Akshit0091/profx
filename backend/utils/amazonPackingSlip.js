@@ -13,7 +13,53 @@
 // which repeats the order ID. Orders are therefore collected by ID and the
 // second sighting is ignored.
 
-const pdfParse = require('pdf-parse');
+// pdf-parse is a thin wrapper around a bundled pdf.js, and the wrapper is
+// where the trouble is: it calls doc.destroy() without awaiting it and returns
+// straight away. Workers are disabled in Node, so every document shares one
+// global transport, and the next getDocument starts while the previous one is
+// still being torn down. The symptom is a second upload failing with "bad XRef
+// entry" on a file that reads perfectly on its own.
+//
+// So the bundled engine is driven directly here instead. The text extraction
+// below is unchanged — this only owns the document's lifetime.
+//
+// Reaching into another package's folder is a liberty, so it is taken
+// carefully: the version pdf-parse itself defaults to is tried first, then the
+// others it ships, and failing all of them says plainly what is wrong rather
+// than letting the server fall over at boot with a bare MODULE_NOT_FOUND.
+const PDFJS_VERSIONS = ['v1.10.100', 'v1.10.88', 'v2.0.550', 'v1.9.426'];
+
+function loadPdfjs() {
+  const tried = [];
+  for (const version of PDFJS_VERSIONS) {
+    const where = `pdf-parse/lib/pdf.js/${version}/build/pdf.js`;
+    try {
+      return require(where);
+    } catch (err) {
+      if (err.code !== 'MODULE_NOT_FOUND') throw err;
+      tried.push(version);
+    }
+  }
+  throw new Error(
+    `No bundled pdf.js found inside pdf-parse (looked for ${tried.join(', ')}). `
+    + 'Packing slips and courier labels cannot be read until that is resolved.',
+  );
+}
+
+const pdfjs = loadPdfjs();
+pdfjs.disableWorker = true;
+
+// One document at a time. Two sellers uploading at the same moment would
+// otherwise meet in that same global transport, and a parse that silently
+// read half of someone else's file would be far worse than one that waits.
+let queue = Promise.resolve();
+function serialise(job) {
+  const run = queue.then(job, job);
+  // The lane must not stay broken after a bad file, so the queue itself
+  // forgets the failure while the caller still sees it.
+  queue = run.then(() => undefined, () => undefined);
+  return run;
+}
 
 // A run that starts this far past the end of the previous one, measured
 // against the font size, had a real space on the page. Below it the two runs
@@ -39,22 +85,36 @@ const SPACE_RATIO = 0.25;
  * "W-63N7", flush against each other — and a space added there does not just
  * look wrong on the label, it is sent to the courier as the SKU.
  */
-async function getPageLines(buffer) {
-  const pages = [];
-  await pdfParse(buffer, {
-    pagerender: (pageData) =>
-      pageData.getTextContent().then((tc) => {
+async function getPageLineBoxes(buffer) {
+  return serialise(async () => {
+    const pages = [];
+    // A copy, because pdf.js takes ownership of the bytes it is given and
+    // multer's buffer may be handed to something else afterwards.
+    const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+    const doc = await (task.promise || task);
+    try {
+      for (let n = 1; n <= doc.numPages; n += 1) {
+        const page = await doc.getPage(n);
+        const tc = await page.getTextContent();
         const lines = [];
         let line = '';
         let lastY = null;
         let prev = null;
+        let startX = null;
+
+        const flush = () => {
+          if (line.trim()) {
+            lines.push({ text: line.replace(/\s+/g, ' ').trim(), x: startX, y: lastY });
+          }
+          line = '';
+          prev = null;
+          startX = null;
+        };
+
         for (const item of tc.items) {
           const y = item.transform[5];
-          if (lastY !== null && Math.abs(y - lastY) > 2) {
-            if (line.trim()) lines.push(line.replace(/\s+/g, ' ').trim());
-            line = '';
-            prev = null;
-          }
+          if (lastY !== null && Math.abs(y - lastY) > 2) flush();
+          if (startX === null) startX = item.transform[4];
 
           if (prev) {
             const fontSize = item.height || Math.abs(item.transform[3]) || 7;
@@ -69,12 +129,28 @@ async function getPageLines(buffer) {
           prev = item;
           lastY = y;
         }
-        if (line.trim()) lines.push(line.replace(/\s+/g, ' ').trim());
+        flush();
         pages.push(lines);
-        return lines.join('\n');
-      }),
+      }
+    } finally {
+      // Awaited, unlike pdf-parse's: this is the whole point of the change.
+      await doc.destroy().catch(() => {});
+    }
+    return pages;
   });
-  return pages;
+}
+
+/**
+ * The same lines as text, for everything that does not care where they sat.
+ *
+ * The packing slip is read by the labels Amazon prints beside each value, so
+ * it wants the words and nothing else. A courier label can have several
+ * parcels side by side on one sheet, which is why the positions are kept
+ * above and handed out separately.
+ */
+async function getPageLines(buffer) {
+  const pages = await getPageLineBoxes(buffer);
+  return pages.map((lines) => lines.map((l) => l.text));
 }
 
 /**
@@ -243,4 +319,6 @@ async function parsePackingSlip(buffer) {
   return { orders: [...byOrderId.values()], pages: pages.length, skipped };
 }
 
-module.exports = { parsePackingSlip, getPageLines, parseShipTo, parseItem, clean };
+module.exports = {
+  parsePackingSlip, getPageLines, getPageLineBoxes, parseShipTo, parseItem, clean,
+};

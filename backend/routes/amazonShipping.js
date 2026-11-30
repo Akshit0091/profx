@@ -14,6 +14,7 @@ const { PrismaClient } = require('@prisma/client');
 const { authMiddleware, subscriptionMiddleware } = require('../middleware/auth');
 const { parsePackingSlip } = require('../utils/amazonPackingSlip');
 const { parseAwbExport } = require('../utils/awbImport');
+const { parseCourierLabels, looksLikePdf } = require('../utils/courierLabelPdf');
 const xpressbees = require('../utils/xpressbees');
 const { buildLabelSheet } = require('../utils/shippingLabel');
 
@@ -72,6 +73,7 @@ function toLabelShipment(row) {
     title: row.title,
     qty: row.qty,
     weightGrams: row.weightGrams,
+    courier: row.courier || null,
     service: row.service || 'SURFACE',
     paymentType: row.paymentType,
     collectAmount: row.collectAmount,
@@ -319,9 +321,17 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
       return res.status(400).json({ error: 'Upload the packing slip first — the AWB export has no addresses in it' });
     }
 
+    // One upload, two kinds of answer. A PDF is the courier's own label, which
+    // carries the AWB and says who is carrying it; anything else is a
+    // spreadsheet out of the panel, which carries the AWB and nothing more.
+    // The bytes decide, not the file name, so a label saved as .pdf.xlsx or
+    // renamed by a phone still reads.
+    const fromLabels = looksLikePdf(req.file.buffer);
     let parsed;
     try {
-      parsed = parseAwbExport(req.file.buffer);
+      parsed = fromLabels
+        ? await parseCourierLabels(req.file.buffer)
+        : parseAwbExport(req.file.buffer);
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -334,7 +344,9 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
     const unknown = [];
     const failed = [];
 
-    for (const { orderId, awb } of parsed.pairs) {
+    const named = [];
+
+    for (const { orderId, awb, courier, service, partner } of parsed.pairs) {
       const order = bySlip.get(orderId);
       // In the export but not in this packing slip: another day's parcel, or
       // another marketplace's. Not an error, just not ours to record now.
@@ -344,7 +356,20 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
         where: { userId_orderId: { userId, orderId } },
       });
       if (prior) {
-        already.push({ orderId, awb: prior.awb, same: prior.awb === awb });
+        // The AWB on record is never overwritten — it is what the parcel is
+        // travelling under. But a row imported from a spreadsheet knows no
+        // courier, and a label for the same parcel does, so that much is
+        // filled in. Nothing here changes where the parcel is going.
+        if (prior.awb === awb && courier && !prior.courier) {
+          await prisma.amazonShipment.update({
+            where: { id: prior.id },
+            data: { courier, ...(service ? { service: service.toUpperCase() } : {}) },
+          });
+          named.push({ orderId, courier });
+        }
+        already.push({
+          orderId, awb: prior.awb, same: prior.awb === awb, courier: courier || prior.courier,
+        });
         continue;
       }
 
@@ -376,11 +401,15 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
             consigneeState: order.consigneeState,
             consigneePincode: String(order.consigneePincode),
             awb,
-            service: (process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
+            // Who the label named, and what it called the service. A panel
+            // spreadsheet says neither, so the configured service stands and
+            // the courier is left unknown rather than assumed.
+            courier: courier || null,
+            service: (service || process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
             source: 'imported',
           },
         });
-        linked.push({ orderId, awb: row.awb });
+        linked.push({ orderId, awb: row.awb, courier: row.courier, partner: partner || null });
       } catch (err) {
         // The same race the booking route guards against: two uploads at once.
         if (err.code === 'P2002') {
@@ -392,14 +421,27 @@ router.post('/link-awb', upload.single('file'), async (req, res) => {
       }
     }
 
+    // Which couriers turned up, so the page can say "5 by India Post" rather
+    // than leaving the seller to read a list of twelve rows.
+    const byCourier = {};
+    for (const row of [...linked, ...already]) {
+      const key = row.courier || 'not named on the label';
+      byCourier[key] = (byCourier[key] || 0) + 1;
+    }
+
     res.json({
       success: true,
+      source: fromLabels ? 'labels' : 'export',
+      pagesRead: fromLabels ? parsed.rowsRead : undefined,
       linkedCount: linked.length,
       alreadyCount: already.length,
       unknownCount: unknown.length,
       failedCount: failed.length,
       duplicateRows: parsed.skipped,
-      linked, already, unknown, failed,
+      namedCount: named.length,
+      byCourier,
+      unreadable: parsed.unreadable || [],
+      linked, already, unknown, failed, named,
     });
   } catch (err) {
     console.error('AWB import error:', err);

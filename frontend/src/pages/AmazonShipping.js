@@ -164,7 +164,7 @@ export default function AmazonShipping() {
       setPicked((prev) => new Set([...prev].filter((id) => !awbByOrder.has(id))));
       loadHistory();
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not read that export.');
+      setError(err.response?.data?.error || 'Could not read that file.');
     } finally {
       setLinking(false);
     }
@@ -376,14 +376,16 @@ export default function AmazonShipping() {
                 </button>
               )}
               <label className="btn btn-secondary az-link-btn">
-                {linking ? 'Reading…' : 'Import AWBs from Xpressbees'}
-                <input type="file" accept=".csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
+                {linking ? 'Reading…' : 'Import AWBs from a label or export'}
+                <input type="file" accept=".pdf,.csv,.xlsx,.xls" onChange={linkAwbs} disabled={linking} hidden />
               </label>
             </div>
             <p className="az-note az-link-note">
-              Booked some of these in the Xpressbees panel already? Export them there
-              (<strong>Booking → Export</strong>) and upload the file here. The AWBs are matched
-              by order id so the labels can still be printed from this page.
+              Booked some of these somewhere else already? Upload the <strong>label PDF</strong> the
+              courier gave you — one parcel per page, or several to a sheet — and the AWB and the
+              carrier are read straight off it. A <strong>Booking → Export</strong> spreadsheet from
+              the Xpressbees panel works too, though it only carries the AWB. Either way the parcels
+              are matched by order id, so the labels can still be printed from this page.
             </p>
           </section>
         </>
@@ -394,7 +396,11 @@ export default function AmazonShipping() {
 
       {linkResult && (
         <section className="card az-card">
-          <div className="az-card-head">Imported from Xpressbees</div>
+          <div className="az-card-head">
+            {linkResult.source === 'labels'
+              ? `Imported from ${linkResult.pagesRead} label page${linkResult.pagesRead === 1 ? '' : 's'}`
+              : 'Imported from the panel export'}
+          </div>
           <div className="az-result">
             <span className="az-badge az-badge-ok">{linkResult.linkedCount} linked</span>
             {linkResult.alreadyCount > 0 && <span className="az-badge">{linkResult.alreadyCount} already on record</span>}
@@ -402,7 +408,38 @@ export default function AmazonShipping() {
               <span className="az-badge az-badge-warn">{linkResult.unknownCount} not in this slip</span>
             )}
             {linkResult.failedCount > 0 && <span className="az-badge az-badge-bad">{linkResult.failedCount} failed</span>}
+            {linkResult.unreadable?.length > 0 && (
+              <span className="az-badge az-badge-warn">{linkResult.unreadable.length} could not be read</span>
+            )}
           </div>
+
+          {/* Which carriers the labels named. The shipping partner is the whole
+              reason for reading the label rather than a spreadsheet, so it is
+              worth stating plainly instead of leaving it to the table below. */}
+          {Object.keys(linkResult.byCourier || {}).length > 0 && (
+            <div className="az-result az-carriers">
+              {Object.entries(linkResult.byCourier).map(([name, count]) => (
+                <span className="az-badge" key={name}>{count} by {name}</span>
+              ))}
+            </div>
+          )}
+          {linkResult.namedCount > 0 && (
+            <p className="az-note az-link-note">
+              {linkResult.namedCount} parcel{linkResult.namedCount === 1 ? '' : 's'} already on
+              record {linkResult.namedCount === 1 ? 'was' : 'were'} missing a carrier, and the
+              label{linkResult.namedCount === 1 ? '' : 's'} supplied it. No AWB was changed.
+            </p>
+          )}
+          {linkResult.unreadable?.length > 0 && (
+            <ul className="az-fail-list">
+              {linkResult.unreadable.map((u, i) => (
+                <li key={`${u.page}-${u.orderId || i}`}>
+                  Page {u.page}
+                  {u.orderId ? <> (<span className="mono">{u.orderId}</span>)</> : null} — {u.reason}.
+                </li>
+              ))}
+            </ul>
+          )}
           {linkResult.already?.some((a) => !a.same) && (
             <ul className="az-fail-list">
               {linkResult.already.filter((a) => !a.same).map((a) => (
@@ -485,6 +522,7 @@ export default function AmazonShipping() {
                   </th>
                   <th>Order</th>
                   <th>AWB</th>
+                  <th>Carrier</th>
                   <th>Ship to</th>
                   <th>Booked</th>
                   <th>Label</th>
@@ -506,6 +544,10 @@ export default function AmazonShipping() {
                     </td>
                     <td className="mono az-order-id">{s.orderId}</td>
                     <td className="mono">{s.awb}</td>
+                    <td>
+                      <div>{s.courier || '—'}</div>
+                      {s.service && <div className="az-sub">{s.service}</div>}
+                    </td>
                     <td>
                       <div>{s.consigneeName}</div>
                       <div className="az-sub">{s.consigneeCity} {s.consigneePincode}</div>
