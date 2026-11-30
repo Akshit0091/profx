@@ -36,8 +36,29 @@ app.use((req, res, next) => {
   express.json({ limit: '10mb' })(req, res, next);
 });
 
+// Which build is actually answering, and since when.
+//
+// A failed deploy is invisible from out here: Render keeps the previous
+// instance running, and it goes on returning 200 with the same body as
+// always. Confirming a release therefore meant signing in and looking for
+// the change in the app, which is slow and only works for changes you can
+// see. The commit settles it in one request.
+//
+// Render sets RENDER_GIT_COMMIT on every deploy. There is none when running
+// locally, and 'dev' says so rather than implying a build that does not
+// exist. The repository is public, so the SHA reveals nothing the commit
+// log does not.
+const COMMIT = process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || null;
+const STARTED_AT = new Date().toISOString();
+
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', app: 'ProfX', version: '2.0' });
+  res.json({
+    status: 'ok',
+    app: 'ProfX',
+    version: '2.0',
+    commit: COMMIT ? COMMIT.slice(0, 7) : 'dev',
+    startedAt: STARTED_AT,
+  });
 });
 
 app.use('/api/auth',      authRoutes);
