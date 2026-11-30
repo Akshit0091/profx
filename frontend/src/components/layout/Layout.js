@@ -40,11 +40,12 @@ export default function Layout({ children }) {
     { to: '/app/product-images',  label: 'Product Images',  icon: '✨' },
     { to: '/app/bedsheet-images', label: 'Bedsheet Images', icon: '🛏️' },
     { to: '/app/cushion-images',  label: 'Cushion Images',  icon: '🪑' },
+    { to: '/app/ad-studio',       label: 'Ad Studio',       icon: '📣' },
   ];
   // Combined view is dashboard-only — Upload / Orders / SKU are per-platform,
   // so hide them when 'All Platforms' is active.
   // Image Tools is hidden unless the seller is on the all-platform plan.
-  const allPlanOnly = ['/app/image-tools', '/app/product-images', '/app/bedsheet-images', '/app/cushion-images'];
+  const allPlanOnly = ['/app/image-tools', '/app/product-images', '/app/bedsheet-images', '/app/cushion-images', '/app/ad-studio'];
   const visibleNav = sellerNavAll.filter((item) => {
     if (allPlanOnly.includes(item.to)) return hasAllPlan;
     if (item.to === '/app/amazon-shipping') return hasAmazon;
@@ -52,7 +53,7 @@ export default function Layout({ children }) {
   });
   const sellerNav = isCombined
     ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
-        || i.to === '/app/bedsheet-images' || i.to === '/app/cushion-images')
+        || i.to === '/app/bedsheet-images' || i.to === '/app/cushion-images' || i.to === '/app/ad-studio')
     : visibleNav;
   const adminNav = [
     { to: '/admin', label: 'Admin Panel', icon: '⚙️' },

@@ -38,6 +38,7 @@ model User {
   scanLabels        ScanLabel[]
   productImages     ProductImage[]
   amazonShipments   AmazonShipment[]
+  adCreatives       AdCreative[]
 }
 
 model Subscription {
@@ -394,4 +395,36 @@ model AmazonShipment {
   @@index([userId])
   @@index([userId, status])
   @@index([awb])
+}
+
+// One generated advertisement, kept so a creative can be downloaded again
+// weeks later and so the brief behind a good ad can be reloaded and tweaked
+// rather than retyped.
+//
+// The bytes live in Postgres for the same reason ProductImage's do: there is
+// no object store in this stack, and the volume is bounded — the newest
+// MAX_HISTORY per seller are kept and older rows pruned on every save.
+// `thumb` exists so the gallery can list two dozen ads without pulling two
+// dozen full-size JPEGs over the wire.
+model AdCreative {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title  String?
+  brief  Json    // the form that produced it, so it can be reloaded
+  prompt String  // the full text sent to Gemini, for debugging a bad result
+
+  model       String
+  imageSize   String
+  aspectRatio String
+
+  data     Bytes  // the generated ad, exactly as Gemini returned it
+  mimeType String @default("image/jpeg")
+  bytes    Int
+  thumb    Bytes  // ~320px WebP for the gallery
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
