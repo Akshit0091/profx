@@ -35,6 +35,9 @@ export default function AmazonShipping() {
   // Who the seller says is carrying these, for the labels and the spreadsheet
   // exports that name nobody. Blank means "whatever the document says".
   const [statedCourier, setStatedCourier] = useState('');
+  // Which courier the next batch is booked with. Xpressbees unless chosen
+  // otherwise, which is what every booking before this existed used.
+  const [bookWith, setBookWith] = useState('xpressbees');
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState('');
@@ -112,17 +115,32 @@ export default function AmazonShipping() {
     (o) => (o.orderId === orderId ? { ...o, weightGrams: grams } : o)
   ));
 
+  // The chosen courier as the server described it. An older backend that
+  // predates this choice sends no `carriers` at all, so the single courier it
+  // does know about stands in -- otherwise the Book button would sit disabled
+  // for as long as the two halves were out of step.
+  const carrierList = config?.carriers?.length
+    ? config.carriers
+    : [{ key: 'xpressbees', name: 'Xpressbees', configured: Boolean(config?.configured) }];
+  const chosenCarrier = carrierList.find((c) => c.key === bookWith) || carrierList[0];
+
   const book = async () => {
     const chosen = orders.filter((o) => picked.has(o.orderId) && !o.booked && !o.problems?.length);
     if (!chosen.length) { setError('Nothing selected to book.'); return; }
+    const carrier = chosenCarrier;
+    const carrierName = carrier?.name || 'Xpressbees';
     if (!window.confirm(
-      `Book ${chosen.length} parcel${chosen.length === 1 ? '' : 's'} with Xpressbees?\n\n`
-      + 'This buys a real AWB for each one and cannot be undone except by cancelling.'
+      `Book ${chosen.length} parcel${chosen.length === 1 ? '' : 's'} with ${carrierName}?\n\n`
+      + (carrier?.environment === 'staging'
+        ? `${carrierName} is pointed at its staging environment, so these are test bookings `
+          + 'and no parcel will be collected.\n\n'
+        : 'This buys a real AWB for each one and cannot be undone except by cancelling.')
     )) return;
 
     setBooking(true); setError(''); setNotice(''); setResult(null);
     try {
       const { data } = await api.post('/amazon-shipping/book', {
+        carrier: bookWith,
         defaultWeightGrams: Number(defaultWeight) || 500,
         orders: chosen.map((o) => ({ ...o, weightGrams: Number(o.weightGrams) || Number(defaultWeight) || 500 })),
       });
@@ -415,7 +433,27 @@ export default function AmazonShipping() {
             </div>
 
             <div className="az-actions">
-              <button className="btn" onClick={book} disabled={booking || printing || !picked.size || !config?.configured}>
+              <label className="az-book-with">
+                <span>Book with</span>
+                <select
+                  value={bookWith}
+                  onChange={(e) => setBookWith(e.target.value)}
+                  disabled={booking || printing}
+                >
+                  {carrierList.map((c) => (
+                      <option key={c.key} value={c.key} disabled={!c.configured}>
+                        {c.name}
+                        {!c.configured ? ' — not set up' : ''}
+                        {c.configured && c.environment === 'staging' ? ' (staging)' : ''}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                className="btn"
+                onClick={book}
+                disabled={booking || printing || !picked.size || !chosenCarrier?.configured}
+              >
                 {booking ? 'Booking…' : `Book ${picked.size} parcel${picked.size === 1 ? '' : 's'}`}
               </button>
               {justBooked.length > 0 && (
