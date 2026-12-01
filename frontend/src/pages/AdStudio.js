@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../utils/api';
-import { buildAdPrompt, THEMES, THEME_KEYS, DEFAULT_TRUST, inr, discountPercent } from './adPrompts';
+import { buildAdPrompt, buildScenePrompt, THEMES, THEME_KEYS, DEFAULT_TRUST, inr, discountPercent } from './adPrompts';
+import { renderAd, PALETTES, PALETTE_KEYS, SCENE_SAFE, AD_CANVAS } from './adLayout';
 import './AdStudio.css';
 
 // Gemini takes 14 reference images in one call. One of them is the style
@@ -43,6 +44,7 @@ const EMPTY_BRIEF = {
   trust: DEFAULT_TRUST,
   theme: 'wood-study',
   ratio: '4:5',
+  palette: 'classic',
   accent: '',
   notes: '',
 };
@@ -85,6 +87,18 @@ export default function AdStudio() {
 
   const [model, setModel] = useState('premium');
   const [imageSize, setImageSize] = useState('2K');
+
+  // 'locked' is the default: Gemini draws the scene, this page draws the text.
+  // 'full' is the original one-shot mode, kept because the AI-drawn badges and
+  // starbursts are glossier than anything canvas will do.
+  const [mode, setMode] = useState('locked');
+  const [composedUrl, setComposedUrl] = useState('');
+  const [composeError, setComposeError] = useState('');
+  const canvasRef = useRef(null);
+  const composedBlobRef = useRef(null);
+  const composedUrlRef = useRef('');
+  const pendingSaveRef = useRef(false);
+  const [savedView, setSavedView] = useState(null);
 
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -233,11 +247,11 @@ export default function AdStudio() {
   // written for one product until a photo arrives.
   const promptCount = Math.max(1, products.length);
   const builtPrompt = useMemo(
-    () => buildAdPrompt(effectiveBrief, {
+    () => (mode === 'locked' ? buildScenePrompt : buildAdPrompt)(effectiveBrief, {
       productCount: promptCount,
       hasReference: Boolean(refAd),
     }),
-    [effectiveBrief, promptCount, refAd],
+    [effectiveBrief, promptCount, refAd, mode],
   );
 
   useEffect(() => {
@@ -249,6 +263,53 @@ export default function AdStudio() {
     setPromptEdited(false);
     setShowPrompt(true);
   };
+
+  // ── the overlay ────────────────────────────────────────────────────
+  //
+  // Redrawn whenever the brief changes, not only after a generation, so the
+  // preview is live and correcting a price costs nothing. Debounced because
+  // every pass rasterises a 1080-wide canvas and encodes a PNG.
+
+  useEffect(() => {
+    if (mode !== 'locked') {
+      setComposedUrl('');
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const sceneSrc = result ? `data:${result.mimeType};base64,${result.image}` : null;
+      renderAd(canvas, {
+        sceneSrc,
+        brief: effectiveBrief,
+        ratio: effectiveBrief.ratio,
+        palette: effectiveBrief.palette,
+      })
+        .then(() => new Promise((done) => canvas.toBlob(done, 'image/png')))
+        .then((blob) => {
+          if (cancelled || !blob) return;
+          composedBlobRef.current = blob;
+          if (composedUrlRef.current) URL.revokeObjectURL(composedUrlRef.current);
+          composedUrlRef.current = URL.createObjectURL(blob);
+          setComposedUrl(composedUrlRef.current);
+          setComposeError('');
+          // The overlay, not the raw backdrop, is the ad worth keeping.
+          if (pendingSaveRef.current) {
+            pendingSaveRef.current = false;
+            if (saveRef.current) saveRef.current(blob, 'ad.png');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setComposeError('Could not draw the overlay on this browser.');
+        });
+    }, 220);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [mode, effectiveBrief, result]);
+
+  useEffect(() => () => {
+    if (composedUrlRef.current) URL.revokeObjectURL(composedUrlRef.current);
+  }, []);
 
   // ── presets ────────────────────────────────────────────────────────
 
@@ -277,16 +338,19 @@ export default function AdStudio() {
 
   // ── generate ───────────────────────────────────────────────────────
 
-  const saveToHistory = async (data) => {
+  // Held in a ref so the compositor effect can file a finished ad without
+  // dragging the whole form into its dependency list.
+  const saveRef = useRef(null);
+  saveRef.current = async (blob, filename) => {
     try {
       const fd = new FormData();
-      fd.append('image', base64ToBlob(data.image, data.mimeType), 'ad.jpg');
+      fd.append('image', blob, filename);
       fd.append('title', effectiveBrief.headline || effectiveBrief.publisher || 'Untitled ad');
       fd.append('brief', JSON.stringify(effectiveBrief));
       fd.append('prompt', prompt);
-      fd.append('model', data.model || model);
-      fd.append('imageSize', data.imageSize || imageSize);
-      fd.append('aspectRatio', data.aspectRatio || effectiveBrief.ratio);
+      fd.append('model', model);
+      fd.append('imageSize', imageSize);
+      fd.append('aspectRatio', effectiveBrief.ratio);
       const { data: saved } = await api.post('/ad-studio/history', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 60000,
@@ -317,8 +381,14 @@ export default function AdStudio() {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 220000,
       });
+      setSavedView(null);
       setResult(data);
-      saveToHistory(data);
+      if (mode === 'locked') {
+        // The compositor effect files it once the overlay has been drawn.
+        pendingSaveRef.current = true;
+      } else {
+        saveRef.current(base64ToBlob(data.image, data.mimeType), 'ad.jpg');
+      }
     } catch (e) {
       setError(e.response?.data?.error || 'Generation failed. Try again.');
     } finally {
@@ -334,21 +404,37 @@ export default function AdStudio() {
     a.click();
   };
 
+  const downloadOutput = () => {
+    const name = `ad-${slug(effectiveBrief.headline)}-${Date.now()}`;
+    if (savedView) {
+      download(savedView.image, savedView.mimeType, name);
+      return;
+    }
+    if (mode === 'locked') {
+      if (!composedBlobRef.current) return;
+      const url = URL.createObjectURL(composedBlobRef.current);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${name}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      return;
+    }
+    if (result) download(result.image, result.mimeType, name);
+  };
+
   // ── history ────────────────────────────────────────────────────────
 
   const openSaved = async (id) => {
     setError(''); setNotice('');
     try {
       const { data } = await api.get(`/ad-studio/history/${id}`);
-      setResult({
+      setSavedView({
         image: data.image,
         mimeType: data.mimeType,
-        model: data.model,
         imageSize: data.imageSize,
         aspectRatio: data.aspectRatio,
-        refs: 0,
-        ms: 0,
-        saved: true,
+        title: data.title,
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
@@ -378,6 +464,23 @@ export default function AdStudio() {
   const usd = (COST_USD[model] && COST_USD[model][imageSize]) || 0;
   const notConfigured = config && config.configured === false;
   const shownDiscount = brief.discount || autoDiscount;
+  const locked = mode === 'locked';
+  const page = AD_CANVAS[effectiveBrief.ratio] || AD_CANVAS['4:5'];
+
+  const outputSrc = savedView
+    ? `data:${savedView.mimeType};base64,${savedView.image}`
+    : (locked ? composedUrl : (result ? `data:${result.mimeType};base64,${result.image}` : ''));
+
+  let metaLine = '';
+  if (savedView) {
+    metaLine = `${savedView.aspectRatio} · ${savedView.imageSize} · from your saved ads`;
+  } else if (locked) {
+    metaLine = `${effectiveBrief.ratio} · ${page.w}×${page.h} PNG · `
+      + (result ? `backdrop ${result.imageSize}, ${(result.ms / 1000).toFixed(1)}s` : 'no backdrop yet');
+  } else if (result) {
+    metaLine = `${result.imageSize} · ${result.aspectRatio} · ${result.refs} image`
+      + `${result.refs === 1 ? '' : 's'} in · ${(result.ms / 1000).toFixed(1)}s`;
+  }
 
   return (
     <div className="as-page">
@@ -595,6 +698,26 @@ export default function AdStudio() {
                 </button>
               ))}
             </div>
+            {locked && (
+              <div className="as-field">
+                <span>Poster colours</span>
+                <div className="as-themes">
+                  {PALETTE_KEYS.map((key) => (
+                    <button
+                      type="button"
+                      key={key}
+                      className={`as-theme ${brief.palette === key ? 'on' : ''}`}
+                      onClick={() => setBrief((b) => ({ ...b, palette: key }))}
+                    >
+                      <i className="as-swatch" style={{ background: PALETTES[key].ribbon }} />
+                      <i className="as-swatch" style={{ background: PALETTES[key].price }} />
+                      {PALETTES[key].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <label className="as-field">
               <span>Colour direction (optional)</span>
               <input value={brief.accent} onChange={set('accent')} placeholder="warm amber and deep red, matching the cover" />
@@ -608,6 +731,32 @@ export default function AdStudio() {
           {/* 5 — output */}
           <section className="card as-card">
             <div className="as-head"><span className="as-step">5</span> Output</div>
+
+            <div className="as-modes">
+              <button
+                type="button"
+                className={`as-mode ${locked ? 'on' : ''}`}
+                onClick={() => setMode('locked')}
+              >
+                <strong>Locked text</strong>
+                <span>
+                  Gemini draws only the scene and the books. The logo, headline, prices,
+                  coupon and bars are drawn here, so they are exactly right every time.
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`as-mode ${locked ? '' : 'on'}`}
+                onClick={() => setMode('full')}
+              >
+                <strong>AI draws everything</strong>
+                <span>
+                  One shot. Glossier badges and starbursts than canvas can manage, but
+                  check every digit before posting.
+                </span>
+              </button>
+            </div>
+
             <div className="as-row">
               <label className="as-field as-grow">
                 <span>Shape</span>
@@ -663,7 +812,7 @@ export default function AdStudio() {
 
           <div className="as-actions">
             <button className="btn" onClick={generate} disabled={busy || notConfigured}>
-              {busy ? 'Generating…' : 'Generate ad'}
+              {busy ? 'Generating…' : (locked ? 'Generate backdrop' : 'Generate ad')}
             </button>
             {busy && <span className="as-hint">This usually takes 20–90 seconds.</span>}
           </div>
@@ -675,27 +824,38 @@ export default function AdStudio() {
         {/* result */}
         <div className="as-result card">
           <div className="as-result-head">
-            <span>Result</span>
-            {result && (
-              <button
-                className="btn btn-secondary as-dl"
-                onClick={() => download(result.image, result.mimeType, `ad-${slug(effectiveBrief.headline)}-${Date.now()}`)}
-              >
-                Download
-              </button>
-            )}
+            <span>{savedView ? 'Saved ad' : 'Result'}</span>
+            <div className="as-head-actions">
+              {savedView && (
+                <button type="button" className="btn btn-secondary as-mini" onClick={() => setSavedView(null)}>
+                  Close
+                </button>
+              )}
+              {outputSrc && (
+                <button type="button" className="btn btn-secondary as-dl" onClick={downloadOutput}>
+                  Download
+                </button>
+              )}
+            </div>
           </div>
-          {result ? (
+
+          {outputSrc ? (
             <>
-              <img className="as-out" src={`data:${result.mimeType};base64,${result.image}`} alt="Generated ad" />
-              <div className="as-hint as-meta">
-                {result.imageSize} · {result.aspectRatio}
-                {result.saved ? ' · from your saved ads' : ` · ${result.refs} image${result.refs === 1 ? '' : 's'} in · ${(result.ms / 1000).toFixed(1)}s`}
-              </div>
-              <div className="as-hint">
-                Check the price and the coupon code before you post. If a digit is wrong,
-                generate again — the wording is identical each time, the drawing is not.
-              </div>
+              <img className="as-out" src={outputSrc} alt={savedView ? 'Saved ad' : 'Generated ad'} />
+              <div className="as-hint as-meta">{metaLine}</div>
+              {!savedView && locked && (
+                <div className="as-hint">
+                  {result
+                    ? 'The logo, prices and coupon code are drawn by this page, so they are exactly what you typed. Change the brief and the ad redraws at once — no new generation, nothing billed.'
+                    : `This is the overlay on a placeholder backdrop. Generate to put the real scene behind it — the prompt keeps the top ${Math.round(SCENE_SAFE.top * 100)}% and bottom ${Math.round(SCENE_SAFE.bottom * 100)}% clear for exactly this.`}
+                </div>
+              )}
+              {!savedView && !locked && (
+                <div className="as-hint">
+                  Check the price and the coupon code before you post. If a digit is wrong,
+                  generate again — the wording is identical each time, the drawing is not.
+                </div>
+              )}
             </>
           ) : (
             <div className="as-empty">
@@ -703,6 +863,21 @@ export default function AdStudio() {
               {busy ? 'Working on it…' : 'Your generated ad will appear here.'}
             </div>
           )}
+
+          {composeError && <div className="as-alert as-alert-error">{composeError}</div>}
+
+          {locked && result && !savedView && (
+            <details className="as-scene">
+              <summary>Backdrop Gemini drew</summary>
+              <img
+                className="as-out"
+                src={`data:${result.mimeType};base64,${result.image}`}
+                alt="Generated backdrop"
+              />
+            </details>
+          )}
+
+          <canvas ref={canvasRef} className="as-canvas" aria-hidden="true" />
         </div>
       </div>
 

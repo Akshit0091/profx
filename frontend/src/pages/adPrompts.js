@@ -1,3 +1,9 @@
+import { SCENE_SAFE, inr } from './adLayout';
+
+// Re-exported so the page keeps importing its formatting helpers from one
+// place; it lives in adLayout because the compositor needs it too.
+export { inr };
+
 // Prompt templates for the Ad Studio.
 //
 // What this has to solve, and why it is not just "make me an ad":
@@ -123,16 +129,6 @@ Keep every element at least 5% of the frame width away from each edge.`,
 // ── Helpers ─────────────────────────────────────────────────────────────
 
 const q = (s) => `"${String(s).trim()}"`;
-
-/** Indian digit grouping: 1796 -> 1,796 and 125000 -> 1,25,000. */
-export function inr(value) {
-  const digits = String(value == null ? '' : value).replace(/[^\d]/g, '');
-  if (!digits) return '';
-  const last3 = digits.slice(-3);
-  const rest = digits.slice(0, -3);
-  if (!rest) return last3;
-  return `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${last3}`;
-}
 
 /** Percentage off, rounded the way a sale poster would round it. */
 export function discountPercent(mrp, price) {
@@ -281,6 +277,103 @@ ${notes.trim()}`);
   if (hasReference) check.push(`${n + 2}. Nothing from the style reference's own content — its products, prices, code or wording — has leaked into this ad.`);
   check.push(`\nPriority order: correct text, faithful product covers, clean readable layout, then the backdrop. Output at the highest available resolution.`);
   parts.push(check.join('\n'));
+
+  return parts.join('\n\n');
+}
+
+
+// ── Scene-only prompt (the locked-text mode) ────────────────────────────
+//
+// Here Gemini is asked for a backdrop with the books standing in it and
+// nothing else — no lettering, no badges, no prices. The poster's text is then
+// drawn on canvas from the same brief, so it is exactly right by construction.
+//
+// Two things make or break this prompt. The first is that "no text" has one
+// genuine exception: the covers themselves are covered in text, and it must
+// survive. Saying "no text anywhere" without that carve-out gets back books
+// with blank covers. The second is the reserved bands — the compositor owns
+// the top and bottom of the frame, so the books have to sit between them, and
+// those figures come from the layout module rather than being written twice.
+
+const NO_TEXT = `NO LETTERING, NO GRAPHICS — THIS IS A BACKDROP, NOT A POSTER
+This image is the background layer of an advertisement. The advertisement's own text is added afterwards and must not be drawn here.
+Draw no headline, no price, no discount figure, no percentage, no coupon code, no website, no phone number, no brand name, no shop name, no publisher emblem, no badge, no ribbon, no banner, no sticker, no starburst, no label, no arrow, no call-to-action button, no watermark and no caption. No panels or coloured bars waiting to be filled in, and no blurred or placeholder lettering standing in for real words.
+The one exception: the text already printed on the book covers themselves. That is part of the product and must be reproduced faithfully, exactly as the uploaded photographs show it. Nothing else in the frame carries writing of any kind.`;
+
+/**
+ * The backdrop-and-books prompt for the locked-text mode.
+ *
+ * @param {object} brief
+ * @param {object} opts
+ * @param {number} opts.productCount
+ * @param {boolean} opts.hasReference
+ */
+export function buildScenePrompt(brief = {}, { productCount = 1, hasReference = true } = {}) {
+  const { theme = 'wood-study', ratio = '4:5', accent = '', notes = '' } = brief;
+
+  const topPct = Math.round(SCENE_SAFE.top * 100);
+  const bottomPct = Math.round(SCENE_SAFE.bottom * 100);
+  const bandPct = 100 - topPct - bottomPct;
+
+  const parts = [];
+  const firstProduct = hasReference ? 2 : 1;
+  const lastProduct = firstProduct + productCount - 1;
+  const productRange = productCount === 1
+    ? `Image ${firstProduct} is`
+    : `Images ${firstProduct} to ${lastProduct} are`;
+
+  parts.push(`Create the background layer of a retail advertisement: a lit scene with real printed books standing in it, and no advertising text of any kind.
+
+IMAGE ROLES — READ THIS BEFORE ANYTHING ELSE`);
+
+  if (hasReference) {
+    parts.push(`Image 1 is a STYLE REFERENCE. Use it only to judge the lighting, the colour temperature, the saturation and the way the books are staged and lit. Ignore its layout, its text, its badges, its prices and its own products entirely — none of that belongs in this image.`);
+  } else {
+    parts.push(`No style reference was supplied. Light the scene as a professional product photograph for an online bookstore.`);
+  }
+
+  parts.push(`${productRange} THE PRODUCT${productCount === 1 ? '' : 'S'}. ${
+    productCount === 1
+      ? 'Show exactly one physical book, taken from that photograph.'
+      : `Show exactly ${productCount} physical books, one for each of those photographs, arranged together as a single coordinated bundle with every front cover clearly visible and unobstructed.`
+  }`);
+
+  parts.push(NO_TEXT);
+  parts.push(PRODUCTS);
+
+  parts.push(`WHERE THE BOOKS MUST SIT
+The finished advertisement covers the top and bottom of this frame with opaque panels, so anything drawn there will be hidden.
+- Keep the top ${topPct}% of the frame height as clean, simple, uncluttered backdrop. No books, no props, no focal point, nothing that would be a loss to cover.
+- Keep the bottom ${bottomPct}% of the frame height the same way.
+- Place the books inside the middle band — roughly the central ${bandPct}% of the frame height — centred horizontally, as large as they will go while staying fully inside that band. Every cover must be completely visible within it.
+The backdrop itself still runs edge to edge: fill the whole frame, with no white margin, no border and no empty corners. It is only the subject and the detail that stay in the middle.`);
+
+  const themeText = (THEMES[theme] || THEMES['wood-study']).text;
+  parts.push(`BACKDROP
+${themeText}
+Keep it simple and low-contrast towards the top and bottom edges so text laid over it stays readable. No text, as above.${
+  accent ? `\nColour direction for this ad: ${accent.trim()}.` : ''
+}`);
+
+  parts.push(`PHOTOGRAPHIC QUALITY
+A real photograph: accurate perspective, true verticals, neutral white balance, clean even exposure, no blown highlights on the covers, no colour cast. Realistic printed-paper texture, believable page edges, soft natural contact shadows under each book.
+No people, no hands, no faces, no pets, no clutter, no collage, no split panels, no borders and no drop shadow around the image itself.`);
+
+  parts.push(`FRAMING
+A ${ratio} composition, filled edge to edge. Nothing important within 6% of any edge.`);
+
+  if (notes && notes.trim()) {
+    parts.push(`ADDITIONAL DIRECTION FOR THIS AD\n${notes.trim()}`);
+  }
+
+  parts.push(`FINAL CHECK BEFORE YOU OUTPUT
+1. There is no lettering anywhere in the image except the text printed on the book covers.
+2. There is no badge, ribbon, price, percentage, coupon, logo or button anywhere.
+3. Exactly ${productCount} book${productCount === 1 ? '' : 's'} ${productCount === 1 ? 'is' : 'are'} shown, every uploaded cover used once and faithful to its photograph.
+4. The books sit inside the middle band; the top ${topPct}% and bottom ${bottomPct}% are plain backdrop.
+5. The backdrop fills the frame with no border or margin.
+
+Priority order: faithful book covers, no stray lettering, correct placement, then the backdrop. Output at the highest available resolution.`);
 
   return parts.join('\n\n');
 }
