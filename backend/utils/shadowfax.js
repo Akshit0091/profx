@@ -286,7 +286,7 @@ async function createShipment(order, shipper, options = {}) {
 
   const res = await call('/api/v3/clients/orders/', { method: 'POST', body: payload });
   const bad = refusal(res);
-  if (bad) throw new Error(explainError(bad));
+  if (bad) throw new Error(bad);
 
   const data = (res.body && res.body.data) || {};
   const awb = data.awb_number;
@@ -316,7 +316,7 @@ async function labelFor(awb, { fileType = 'pdf' } = {}) {
     body: { awb_number: String(awb), file_type: fileType },
   });
   const bad = refusal(res);
-  if (bad) throw new Error(explainError(bad));
+  if (bad) throw new Error(bad);
   const url = res.body && res.body.data && res.body.data.label_url;
   if (!url) throw new Error('Shadowfax returned no label for that AWB.');
   return { awb: String(awb), labelUrl: url };
@@ -328,7 +328,7 @@ async function cancelShipment(awb, remarks = 'Cancelled from ProfX') {
     body: { request_id: String(awb), cancel_remarks: String(remarks).slice(0, 200) },
   });
   const bad = refusal(res);
-  if (bad) throw new Error(explainError(bad));
+  if (bad) throw new Error(bad);
   return {
     awb: String(awb),
     message: (res.body && (res.body.responseMsg || res.body.message)) || 'cancelled',
@@ -338,7 +338,7 @@ async function cancelShipment(awb, remarks = 'Cancelled from ProfX') {
 async function trackShipment(awb) {
   const res = await call(`/api/v4/clients/orders/${encodeURIComponent(String(awb))}/track/`);
   const bad = refusal(res);
-  if (bad) throw new Error(explainError(bad));
+  if (bad) throw new Error(bad);
   const body = res.body || {};
   return {
     status: body.order_details && body.order_details.status,
@@ -365,7 +365,7 @@ async function serviceability(pincodes, { service } = {}) {
     + `&pincodes=${encodeURIComponent(list.join(','))}&count=${list.length}`,
   );
   const bad = refusal(res);
-  if (bad) throw new Error(explainError(bad));
+  if (bad) throw new Error(bad);
 
   const out = {};
   const rows = Array.isArray(res.body) ? res.body : ((res.body && res.body.data) || []);
@@ -383,6 +383,10 @@ async function serviceability(pincodes, { service } = {}) {
  * Shadowfax sends no machine-readable code on a rejected booking -- only
  * English in `errors` -- so matching is on the text, and the original is
  * always kept on the end. A guess about a message must never hide the message.
+ *
+ * Called by the route, not by the functions above: like xpressbees.js they
+ * throw the courier's own words, and the caller decides how to dress them.
+ * Explaining in both places wrapped the explanation around itself.
  */
 function explainError(message) {
   const raw = String(message || '').trim();

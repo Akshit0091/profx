@@ -38,6 +38,12 @@ export default function AmazonShipping() {
   // Which courier the next batch is booked with. Xpressbees unless chosen
   // otherwise, which is what every booking before this existed used.
   const [bookWith, setBookWith] = useState('xpressbees');
+  // Pincodes the chosen courier will not deliver to, found before booking
+  // rather than one refusal at a time. null means "not checked"; an empty set
+  // means checked and all fine. The difference matters: a check that could not
+  // be made must never read as "none of these work".
+  const [unserviceable, setUnserviceable] = useState(null);
+  const [checkingService, setCheckingService] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState('');
@@ -124,13 +130,47 @@ export default function AmazonShipping() {
     : [{ key: 'xpressbees', name: 'Xpressbees', configured: Boolean(config?.configured) }];
   const chosenCarrier = carrierList.find((c) => c.key === bookWith) || carrierList[0];
 
+  // Ask the chosen courier which of these pincodes it serves. Re-run whenever
+  // the courier or the order list changes, and never block booking on the
+  // answer -- the courier itself still has the last word at booking time.
+  useEffect(() => {
+    let cancelled = false;
+    const pincodes = [...new Set(orders
+      .filter((o) => !o.booked)
+      .map((o) => String(o.consigneePincode || '').replace(/\D/g, ''))
+      .filter((p) => /^[1-9][0-9]{5}$/.test(p)))];
+
+    if (!pincodes.length || !chosenCarrier?.configured) { setUnserviceable(null); return undefined; }
+
+    setCheckingService(true);
+    api.post('/amazon-shipping/serviceability', { carrier: bookWith, pincodes })
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (!data.supported) { setUnserviceable(null); return; }
+        const bad = new Set(pincodes.filter((p) => !(data.serviceable?.[p] || []).length));
+        setUnserviceable(bad);
+      })
+      .catch(() => { if (!cancelled) setUnserviceable(null); })
+      .finally(() => { if (!cancelled) setCheckingService(false); });
+
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookWith, orders, chosenCarrier?.configured]);
+
   const book = async () => {
     const chosen = orders.filter((o) => picked.has(o.orderId) && !o.booked && !o.problems?.length);
     if (!chosen.length) { setError('Nothing selected to book.'); return; }
     const carrier = chosenCarrier;
     const carrierName = carrier?.name || 'Xpressbees';
+    const notServed = unserviceable
+      ? chosen.filter((o) => unserviceable.has(String(o.consigneePincode || '').replace(/\D/g, '')))
+      : [];
     if (!window.confirm(
       `Book ${chosen.length} parcel${chosen.length === 1 ? '' : 's'} with ${carrierName}?\n\n`
+      + (notServed.length
+        ? `${notServed.length} of them ${notServed.length === 1 ? 'goes' : 'go'} to a pincode `
+          + `${carrierName} does not list as serviceable, and will probably be refused.\n\n`
+        : '')
       + (carrier?.environment === 'staging'
         ? `${carrierName} is pointed at its staging environment, so these are test bookings `
           + 'and no parcel will be collected.\n\n'
@@ -421,6 +461,14 @@ export default function AmazonShipping() {
                             <span className="az-badge az-badge-bad" title={o.problems.join(', ')}>
                               Missing {o.problems[0]}
                             </span>
+                          ) : unserviceable?.has(String(o.consigneePincode || '').replace(/\D/g, '')) ? (
+                            <span
+                              className="az-badge az-badge-warn"
+                              title={`${chosenCarrier?.name || 'This courier'} does not list `
+                                + `${o.consigneePincode} as serviceable. Booking will probably be refused.`}
+                            >
+                              Not served
+                            </span>
                           ) : (
                             <span className="az-badge">Ready</span>
                           )}
@@ -433,6 +481,7 @@ export default function AmazonShipping() {
             </div>
 
             <div className="az-actions">
+              {checkingService && <span className="az-busy">Checking pincodes…</span>}
               <label className="az-book-with">
                 <span>Book with</span>
                 <select

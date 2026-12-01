@@ -99,6 +99,25 @@ function carrierOfRow(row) {
   return match || null;
 }
 
+/**
+ * A courier's refusal in words a seller can act on.
+ *
+ * Both modules throw the courier's own text; turning it into something
+ * readable belongs to whoever is answering the request. The courier has to be
+ * the one that actually refused -- running a Shadowfax message through the
+ * Xpressbees phrasebook would at best say nothing useful -- so it is passed
+ * in, and a message with no known courier behind it is left exactly as it came.
+ */
+function explain(carrier, err) {
+  const raw = (err && err.message) || String(err || '');
+  if (!carrier || typeof carrier.api.explainError !== 'function') return raw;
+  try {
+    return carrier.api.explainError(raw);
+  } catch (e) {
+    return raw;
+  }
+}
+
 /** The fields a courier booking cannot do without. */
 function validate(order) {
   const problems = [];
@@ -240,6 +259,48 @@ router.post('/parse', upload.single('file'), async (req, res) => {
   }
 });
 
+// ---------- SERVICEABILITY ----------
+// Asked before a batch rather than discovered one refusal at a time.
+//
+// An unserviceable pincode is the commonest reason Shadowfax turns a booking
+// down, and finding that out parcel by parcel means a half-booked batch and a
+// seller re-picking rows. Only Shadowfax publishes this; Xpressbees offers no
+// equivalent through the franchise API, so asking about it answers "unknown"
+// rather than inventing a result.
+router.post('/serviceability', async (req, res) => {
+  const carrier = pickCarrier(req.body?.carrier);
+  if (typeof carrier.api.serviceability !== 'function') {
+    return res.json({ carrier: carrier.key, supported: false, serviceable: {} });
+  }
+  if (!carrier.api.isConfigured()) {
+    return res.status(503).json({
+      error: `${carrier.name} is not configured yet.`,
+      code: 'NOT_CONFIGURED',
+      missing: carrier.api.missingConfig(),
+    });
+  }
+
+  const pincodes = [...new Set(
+    (Array.isArray(req.body?.pincodes) ? req.body.pincodes : [])
+      .map((p) => String(p).replace(/\D/g, ''))
+      .filter((p) => /^[1-9][0-9]{5}$/.test(p)),
+  )];
+  if (!pincodes.length) return res.json({ carrier: carrier.key, supported: true, serviceable: {} });
+  if (pincodes.length > 200) {
+    return res.status(400).json({ error: 'Too many pincodes in one go (max 200)' });
+  }
+
+  try {
+    const serviceable = await carrier.api.serviceability(pincodes);
+    res.json({ carrier: carrier.key, supported: true, serviceable });
+  } catch (err) {
+    // A check that cannot be made must not read as "none of these work".
+    // Booking stays available and the courier gets the last word.
+    console.error('Serviceability check failed:', err.message);
+    res.status(502).json({ error: explain(carrier, err) });
+  }
+});
+
 // ---------- BOOK ----------
 // Body: { defaultWeightGrams?, orders: [{ orderId, weightGrams?, ...parsed }] }
 router.post('/book', async (req, res) => {
@@ -356,7 +417,7 @@ router.post('/book', async (req, res) => {
           continue;
         }
         console.error(`Booking failed for ${orderId}:`, err.message);
-        failed.push({ orderId, error: carrier.api.explainError(err.message) });
+        failed.push({ orderId, error: explain(carrier, err) });
       }
     }
 
@@ -631,6 +692,7 @@ router.get('/', async (req, res) => {
 // Frees the order to be booked again, which is the only way back from a
 // booking made with the wrong weight or to the wrong address.
 router.post('/cancel', async (req, res) => {
+  let carrier = null;
   try {
     const orderId = String(req.body?.orderId || '');
     if (!orderId) return res.status(400).json({ error: 'orderId is required' });
@@ -641,7 +703,7 @@ router.post('/cancel', async (req, res) => {
     if (!row) return res.status(404).json({ error: 'No booking found for that order' });
     if (row.status === 'cancelled') return res.json({ success: true, message: 'Already cancelled' });
 
-    const carrier = carrierOfRow(row);
+    carrier = carrierOfRow(row);
     if (!carrier) {
       return res.status(400).json({
         error: `This parcel is with ${row.courier}, which ProfX cannot cancel for you. `
@@ -653,18 +715,19 @@ router.post('/cancel', async (req, res) => {
     res.json({ success: true, awb: row.awb });
   } catch (err) {
     console.error('Amazon cancel error:', err);
-    res.status(502).json({ error: 'Could not cancel: ' + err.message });
+    res.status(502).json({ error: 'Could not cancel: ' + explain(carrier, err) });
   }
 });
 
 // ---------- TRACK ----------
 router.get('/track/:awb', async (req, res) => {
+  let carrier = null;
   try {
     const row = await prisma.amazonShipment.findFirst({
       where: { userId: req.user.id, awb: String(req.params.awb) },
     });
     if (!row) return res.status(404).json({ error: 'That AWB is not one of yours' });
-    const carrier = carrierOfRow(row);
+    carrier = carrierOfRow(row);
     if (!carrier) {
       return res.status(400).json({
         error: `This parcel is with ${row.courier}, which ProfX cannot track for you. `
@@ -674,7 +737,7 @@ router.get('/track/:awb', async (req, res) => {
     res.json({ awb: row.awb, carrier: carrier.name, tracking: await carrier.api.trackShipment(row.awb) });
   } catch (err) {
     console.error('Amazon track error:', err);
-    res.status(502).json({ error: 'Could not track: ' + err.message });
+    res.status(502).json({ error: 'Could not track: ' + explain(carrier, err) });
   }
 });
 
