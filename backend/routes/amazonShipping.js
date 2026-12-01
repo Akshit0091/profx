@@ -16,6 +16,7 @@ const { parsePackingSlip } = require('../utils/amazonPackingSlip');
 const { parseAwbExport } = require('../utils/awbImport');
 const { parseCourierLabels, looksLikePdf } = require('../utils/courierLabelPdf');
 const xpressbees = require('../utils/xpressbees');
+const shadowfax = require('../utils/shadowfax');
 const { buildLabelSheet } = require('../utils/shippingLabel');
 
 const router = express.Router();
@@ -44,6 +45,59 @@ const requireAmazon = (req, res, next) => {
 };
 
 router.use(authMiddleware, subscriptionMiddleware, requireAmazon);
+
+/**
+ * The couriers this app can book through.
+ *
+ * Both modules expose the same few functions, so the booking loop below holds
+ * whichever one was asked for and never branches on which it is. What differs
+ * between them is kept here rather than in the loop: Xpressbees resolves a
+ * numeric courier id before a batch and names its service in configuration,
+ * Shadowfax does neither.
+ */
+const CARRIERS = {
+  xpressbees: {
+    key: 'xpressbees',
+    name: 'Xpressbees',
+    api: xpressbees,
+    serviceOf: () => (process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
+  },
+  shadowfax: {
+    key: 'shadowfax',
+    name: 'Shadowfax',
+    api: shadowfax,
+    serviceOf: () => String(process.env.SHADOWFAX_SERVICE || shadowfax.DEFAULT_SERVICE).toUpperCase(),
+  },
+};
+
+/**
+ * Which courier a request asked for.
+ *
+ * Xpressbees when nothing is said, because that is what every booking made
+ * before this choice existed went out with, and a silent switch of courier is
+ * not something an upgrade should do.
+ */
+function pickCarrier(asked) {
+  const key = String(asked || '').toLowerCase().trim();
+  return CARRIERS[key] || CARRIERS.xpressbees;
+}
+
+/**
+ * The courier a booked parcel actually went out with.
+ *
+ * Cancelling or tracking has to ask the company holding the parcel. Rows
+ * booked before this choice existed carry no courier and were all Xpressbees,
+ * so that is what they fall back to; a row naming a courier this app cannot
+ * talk to -- one imported off someone else's label -- is reported rather than
+ * sent to the wrong API, which would either error or, worse, act on a
+ * stranger's consignment with the same number.
+ */
+function carrierOfRow(row) {
+  const named = String(row.courier || '').toLowerCase().trim();
+  if (!named) return CARRIERS.xpressbees;
+  const match = Object.values(CARRIERS).find((c) => c.name.toLowerCase() === named);
+  return match || null;
+}
 
 /** The fields a courier booking cannot do without. */
 function validate(order) {
@@ -110,6 +164,16 @@ router.get('/config', async (req, res) => {
   res.json({
     configured: missing.length === 0,
     missing,
+    // What each courier would say if asked to book right now, so the page can
+    // offer the choice and grey out whichever has no credentials yet.
+    carriers: Object.values(CARRIERS).map((c) => ({
+      key: c.key,
+      name: c.name,
+      configured: c.api.isConfigured(),
+      missing: c.api.missingConfig(),
+      service: c.serviceOf(),
+      ...(c.api.environment ? { environment: c.api.environment() } : {}),
+    })),
     shipper: { ...shipper, phone: shipper.phone ? `…${shipper.phone.slice(-4)}` : '' },
     couriers,
     resolvedCourierId,
@@ -185,25 +249,32 @@ router.post('/book', async (req, res) => {
     if (!orders.length) return res.status(400).json({ error: 'No orders selected' });
     if (orders.length > 200) return res.status(400).json({ error: 'Too many orders in one go (max 200)' });
 
-    const missing = xpressbees.missingConfig();
+    const carrier = pickCarrier(req.body?.carrier);
+    const missing = carrier.api.missingConfig();
     if (missing.length) {
       return res.status(503).json({
-        error: `Xpressbees is not configured yet. Missing: ${missing.join(', ')}.`,
+        error: `${carrier.name} is not configured yet. Missing: ${missing.join(', ')}.`,
         code: 'NOT_CONFIGURED',
+        carrier: carrier.key,
         missing,
       });
     }
 
+    // The pickup address is the seller's own and is the same whoever carries
+    // the parcel, so it is read once here rather than per courier.
     const shipper = xpressbees.shipperFromEnv();
     const fallbackWeight = Number(req.body?.defaultWeightGrams) || DEFAULT_WEIGHT;
 
     // One courier id for the whole batch: it cannot change mid-run, and this
-    // way a misconfigured service fails before anything is booked.
+    // way a misconfigured service fails before anything is booked. Xpressbees
+    // only; Shadowfax has no such id and needs nothing resolved up front.
     let courierId;
-    try {
-      courierId = await xpressbees.resolveCourierId();
-    } catch (err) {
-      return res.status(502).json({ error: err.message });
+    if (carrier.key === 'xpressbees') {
+      try {
+        courierId = await carrier.api.resolveCourierId();
+      } catch (err) {
+        return res.status(502).json({ error: err.message });
+      }
     }
 
     const booked = [];
@@ -237,7 +308,7 @@ router.post('/book', async (req, res) => {
 
       const cod = String(order.paymentType || 'prepaid').toLowerCase() === 'cod';
       try {
-        const result = await xpressbees.createShipment(
+        const result = await carrier.api.createShipment(
           { ...order, orderId, weightGrams, paymentType: cod ? 'cod' : 'prepaid' },
           shipper,
           { courierId }
@@ -265,11 +336,15 @@ router.post('/book', async (req, res) => {
             awb: result.awb,
             shippingId: result.shippingId,
             courierId: result.courierId,
-            service: (process.env.XPRESSBEES_SERVICE || xpressbees.DEFAULT_SERVICE).toUpperCase(),
+            service: carrier.serviceOf(),
+            // Who is carrying it, recorded at the moment of booking. The
+            // reprint reads this, so a Shadowfax parcel never prints as an
+            // Xpressbees one.
+            courier: carrier.name,
             courierLabelUrl: result.labelUrl,
           },
         });
-        booked.push({ orderId, awb: row.awb });
+        booked.push({ orderId, awb: row.awb, courier: carrier.name });
       } catch (err) {
         // Two requests for the same order at once: the index caught the second,
         // which means the parcel is booked — it is not a failure to report.
@@ -281,7 +356,7 @@ router.post('/book', async (req, res) => {
           continue;
         }
         console.error(`Booking failed for ${orderId}:`, err.message);
-        failed.push({ orderId, error: xpressbees.explainError(err.message) });
+        failed.push({ orderId, error: carrier.api.explainError(err.message) });
       }
     }
 
@@ -566,7 +641,14 @@ router.post('/cancel', async (req, res) => {
     if (!row) return res.status(404).json({ error: 'No booking found for that order' });
     if (row.status === 'cancelled') return res.json({ success: true, message: 'Already cancelled' });
 
-    await xpressbees.cancelShipment(row.awb);
+    const carrier = carrierOfRow(row);
+    if (!carrier) {
+      return res.status(400).json({
+        error: `This parcel is with ${row.courier}, which ProfX cannot cancel for you. `
+          + 'Cancel it with them directly.',
+      });
+    }
+    await carrier.api.cancelShipment(row.awb);
     await prisma.amazonShipment.update({ where: { id: row.id }, data: { status: 'cancelled' } });
     res.json({ success: true, awb: row.awb });
   } catch (err) {
@@ -582,7 +664,14 @@ router.get('/track/:awb', async (req, res) => {
       where: { userId: req.user.id, awb: String(req.params.awb) },
     });
     if (!row) return res.status(404).json({ error: 'That AWB is not one of yours' });
-    res.json({ awb: row.awb, tracking: await xpressbees.trackShipment(row.awb) });
+    const carrier = carrierOfRow(row);
+    if (!carrier) {
+      return res.status(400).json({
+        error: `This parcel is with ${row.courier}, which ProfX cannot track for you. `
+          + 'Use their own tracking page.',
+      });
+    }
+    res.json({ awb: row.awb, carrier: carrier.name, tracking: await carrier.api.trackShipment(row.awb) });
   } catch (err) {
     console.error('Amazon track error:', err);
     res.status(502).json({ error: 'Could not track: ' + err.message });

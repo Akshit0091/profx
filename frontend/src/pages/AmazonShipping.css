@@ -192,3 +192,7 @@
 .az-import-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .az-carrier-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
 .az-carrier-pick select { padding: 7px 10px; font-size: 13px; }
+
+/* Which courier the next batch goes out with. */
+.az-book-with { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
+.az-book-with select { padding: 7px 10px; font-size: 13px; }

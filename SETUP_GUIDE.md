@@ -253,10 +253,16 @@ https://profx-api.onrender.com/api/payment/webhook
 
 ---
 
-## 4️⃣.5 Amazon Shipping (Xpressbees)
+## 4️⃣.5 Amazon Shipping (Xpressbees and Shadowfax)
 
 The **Amazon Shipping** page takes the packing-slip PDF from Seller Central,
-books each order with Xpressbees, and prints the labels on the branded template.
+books each order with the courier you pick, and prints the labels on the
+branded template.
+
+Two couriers can be booked through: **Xpressbees** and **Shadowfax**. The
+**Book with** dropdown beside the Book button chooses between them, one courier
+per batch. A courier with no credentials is listed but cannot be selected, and
+Xpressbees stays the default so nothing changes for anyone who ignores this.
 
 ### What to put in `backend/.env`
 
@@ -288,14 +294,62 @@ PARCEL_HEIGHT_CM=5
 The page reads `/api/amazon-shipping/config` on load and names anything missing,
 so a half-filled `.env` shows up as a banner rather than as a failed booking.
 
+### Shadowfax
+
+Shadowfax is optional. Leave it unset and the page offers Xpressbees alone.
+
+```
+# From the SFX 360 Partner Portal (https://shadowfax360.in/api-documentation)
+# or your Shadowfax integration contact. Sent as "Authorization: Token <...>"
+# and it does not expire.
+SHADOWFAX_API_TOKEN=
+
+# Staging unless told otherwise, on purpose: staging books against the real
+# API and fires real webhooks, but dispatches no rider. Going live is this one
+# line plus a production token, nothing else.
+SHADOWFAX_BASE_URL=https://dale.staging.shadowfax.in
+# Optional. Overrides the staging/production label the page shows. Anything
+# unrecognised is treated as production, so the warning is the stern one.
+SHADOWFAX_ENV=
+
+# Optional, all with sensible defaults.
+SHADOWFAX_SERVICE=Regular        # order_service
+SHADOWFAX_ORDER_TYPE=marketplace # marketplace | warehouse | d2d
+SHADOWFAX_RETURN_TYPE=seller     # seller = back to the pickup address
+SHADOWFAX_TIMEOUT_MS=30000
+```
+
+If your account was issued OAuth2 client credentials instead of a token, set
+`SHADOWFAX_CLIENT_ID` and `SHADOWFAX_CLIENT_SECRET` and leave
+`SHADOWFAX_API_TOKEN` empty. The hourly token is fetched and renewed for you.
+
+The pickup and return addresses are the `SHIPPER_*` values already set for
+Xpressbees — Shadowfax wants them on every request rather than configured on
+their side, so there is nothing extra to fill in.
+
+Two things to know about this API, both handled but worth understanding if you
+are reading a log:
+
+- **A refused booking arrives as HTTP 200** with `{"message":"Failure"}`. The
+  reason is read out of the body and shown as the failure for that order.
+- **A consignment worth ₹50,000 or more needs an e-way bill.** Shadowfax
+  refuses it otherwise, so the booking is stopped here with that reason rather
+  than sent and rejected.
+
+Cancelling and tracking ask whichever courier actually carries the parcel,
+read off the row. A parcel imported from someone else's label — India Post,
+say — cannot be cancelled from here, and says so rather than sending the
+request to the wrong company.
+
 ### How it works
 
 1. **Orders → Print packing slips** in Seller Central, saved as PDF.
 2. Upload it. Each order is read for the delivery address, SKU, quantity and
    order total. Orders already booked are shown as such and cannot be picked.
 3. Set a default weight for the batch, override the odd heavy parcel in the table.
-4. **Book.** Each order is sent to Xpressbees one at a time, and the AWB that
-   comes back is stored against the order.
+4. **Book.** Pick the courier in **Book with**, then book. Each order is sent
+   one at a time, and the AWB that comes back is stored against the order along
+   with the courier that issued it.
 5. **Download labels** — one branded A4 page per parcel, and the page records
    that they were printed so a reprint is visibly a reprint.
 
