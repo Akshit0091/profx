@@ -45,6 +45,9 @@ export const PALETTES = {
     barInk: '#FFFFFF',
     headline: '#FFFFFF',
     headlineEdge: '#101828',
+    bg: '#F4B223',
+    comboInk: '#1A1208',
+    badge: '#6D28D9',
   },
   royal: {
     label: 'Blue & yellow',
@@ -60,6 +63,9 @@ export const PALETTES = {
     barInk: '#FFFFFF',
     headline: '#FFFFFF',
     headlineEdge: '#0B1B3F',
+    bg: '#FFD84D',
+    comboInk: '#0B1B3F',
+    badge: '#1D4ED8',
   },
   forest: {
     label: 'Green & amber',
@@ -75,6 +81,9 @@ export const PALETTES = {
     barInk: '#FFFFFF',
     headline: '#FFFFFF',
     headlineEdge: '#06302A',
+    bg: '#F5D061',
+    comboInk: '#06302A',
+    badge: '#047857',
   },
   festive: {
     label: 'Maroon & gold',
@@ -90,6 +99,9 @@ export const PALETTES = {
     barInk: '#FFFFFF',
     headline: '#FFFFFF',
     headlineEdge: '#3B0A22',
+    bg: '#F3C96B',
+    comboInk: '#3B0A22',
+    badge: '#9D174D',
   },
 };
 
@@ -318,7 +330,49 @@ function starburst(ctx, cx, cy, outer, inner, points) {
  * @param {string} opts.ratio
  * @param {string} opts.palette
  */
-export async function renderAd(canvas, { sceneSrc, brief = {}, ratio = '4:5', palette = 'classic' }) {
+// ── templates ───────────────────────────────────────────────────────────
+//
+// One reference ad is one template. That is the whole trick: "make it exactly
+// like this, with my details" is not something you can ask an image model for
+// — it will approximate, and approximating a coupon code is useless. So each
+// reference the shop wants to reuse gets encoded once as a draw routine, and
+// the brief fills its slots.
+
+export const TEMPLATES = {
+  shoppix: {
+    label: 'Shoppix poster',
+    hint: 'Badge, edition ribbon, headline, subject strip, books over a photographed scene, price panel, coupon, trust strip, website bar.',
+    needsScene: true,
+  },
+  combo: {
+    label: 'Combo / features grid',
+    hint: 'Flat colour, logo tab, three-part headline with a banner, class badge, the books inside a drawn shopping bag, price pill, a row of feature cells, and a three-part bottom bar.',
+    needsScene: false,
+  },
+};
+
+export const TEMPLATE_KEYS = Object.keys(TEMPLATES);
+
+/**
+ * Draws the finished ad onto `canvas`.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @param {object} opts
+ * @param {string|null} opts.sceneSrc     data URL of a generated backdrop
+ * @param {string[]}   opts.productSrcs   the uploaded cover images, in order
+ * @param {object}     opts.brief
+ * @param {string}     opts.ratio
+ * @param {string}     opts.palette
+ * @param {string}     opts.template
+ */
+export async function renderAd(canvas, {
+  sceneSrc,
+  productSrcs = [],
+  brief = {},
+  ratio = '4:5',
+  palette = 'classic',
+  template = 'shoppix',
+}) {
   await ensureAdFonts();
 
   const size = AD_CANVAS[ratio] || AD_CANVAS['4:5'];
@@ -331,11 +385,22 @@ export async function renderAd(canvas, { sceneSrc, brief = {}, ratio = '4:5', pa
   const u = W / 1080;
   const pal = PALETTES[palette] || PALETTES.classic;
 
-  const [scene, logo] = await Promise.all([
+  const [scene, logo, products] = await Promise.all([
     sceneSrc ? loadImage(sceneSrc).catch(() => null) : Promise.resolve(null),
     loadLogo(),
+    // A cover that will not load is skipped rather than failing the whole ad.
+    Promise.all(productSrcs.map((src) => loadImage(src).catch(() => null)))
+      .then((list) => list.filter(Boolean)),
   ]);
 
+  const env = { ctx, W, H, u, pal, scene, logo, products, brief, ratio };
+  if (template === 'combo') drawCombo(env);
+  else drawShoppix(env);
+
+  return canvas;
+}
+
+function drawShoppix({ ctx, W, H, u, pal, scene, logo, brief, ratio }) {
   // backdrop
   ctx.clearRect(0, 0, W, H);
   if (scene) {
@@ -662,5 +727,423 @@ export async function renderAd(canvas, { sceneSrc, brief = {}, ratio = '4:5', pa
     }
   }
 
-  return canvas;
+}
+
+// ── the combo / features-grid template ──────────────────────────────────
+//
+// Built from the Arihant combo creative: flat colour behind everything, the
+// shop's mark on a tab flush to the top-left, a three-part headline whose
+// middle line sits on a skewed banner, a tilted class badge, the books framed
+// by a drawn shopping bag, a price pill, a row of feature cells on a white
+// card, and a bottom bar split into note / button / website.
+//
+// Nothing here needs a generated backdrop. The background is a flat colour and
+// the books are the seller's own cover images placed directly, so an ad in
+// this template costs nothing and appears the instant the brief is typed. A
+// generated scene is still used if one is present, for the sellers who want
+// one.
+
+function drawCombo({ ctx, W, H, u, pal, scene, logo, products, brief, ratio }) {
+  const pad = Math.round(W * 0.05);
+  const vSafe = ratio === '9:16' ? Math.round(H * 0.10) : Math.round(H * 0.025);
+  const inner = W - pad * 2;
+
+  // backdrop: flat brand colour, or the generated scene when there is one
+  if (scene) {
+    drawCover(ctx, scene, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    // the faint radiating wash the reference has behind its bag
+    const glow = ctx.createRadialGradient(W / 2, H * 0.48, W * 0.05, W / 2, H * 0.48, W * 0.7);
+    glow.addColorStop(0, 'rgba(255,255,255,0.16)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── top: logo tab and board pill ─────────────────────────────────
+  let y = vSafe;
+  const tabH = Math.round(84 * u);
+
+  if (logo) {
+    // Flush to the left edge with only the right end rounded, as the
+    // reference has it. White rather than a colour fill so the real logo
+    // keeps its own colours instead of being knocked out.
+    const tabW = Math.round(inner * 0.42);
+    ctx.fillStyle = '#FFFFFF';
+    shadow(ctx, 18 * u, 5 * u, 0.2);
+    ctx.beginPath();
+    const r = tabH / 2;
+    ctx.moveTo(0, y);
+    ctx.lineTo(tabW - r, y);
+    ctx.arcTo(tabW, y, tabW, y + r, r);
+    ctx.arcTo(tabW, y + tabH, tabW - r, y + tabH, r);
+    ctx.lineTo(0, y + tabH);
+    ctx.closePath();
+    ctx.fill();
+    noShadow(ctx);
+
+    const padIn = Math.round(14 * u);
+    const maxW = tabW - padIn - pad;
+    const maxH = tabH - padIn * 2;
+    const s = Math.min(maxW / logo.width, maxH / logo.height);
+    ctx.drawImage(logo, pad * 0.6, y + (tabH - logo.height * s) / 2, logo.width * s, logo.height * s);
+  }
+
+  if (brief.editionBadge) {
+    ctx.font = font(800, 28 * u);
+    const text = brief.editionBadge;
+    const w = Math.min(inner * 0.46, ctx.measureText(text).width + 44 * u);
+    const h = Math.round(66 * u);
+    const x = W - pad - w;
+    const ty = y + (tabH - h) / 2;
+    ctx.fillStyle = '#FFFFFF';
+    shadow(ctx, 16 * u, 4 * u, 0.18);
+    rr(ctx, x, ty, w, h, h / 2);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.fillStyle = pal.comboInk;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitOneLine(ctx, text, w - 28 * u, 28 * u, 14 * u, 800);
+    ctx.fillText(text, x + w / 2, ty + h / 2);
+  }
+  y += tabH + Math.round(26 * u);
+
+  // ── headline: plain line, banner line, plain line ────────────────
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const cx = W / 2;
+
+  if (brief.headline) {
+    const { size, lines } = fitWrapped(ctx, brief.headline, inner, 2, 74 * u, 32 * u, 900);
+    const lh = size * 1.08;
+    ctx.fillStyle = pal.comboInk;
+    lines.forEach((line, i) => {
+      ctx.font = font(900, size);
+      ctx.fillText(line, cx, y + i * lh);
+    });
+    y += lines.length * lh + Math.round(14 * u);
+  }
+
+  if (brief.bannerLine) {
+    const h = Math.round(74 * u);
+    const size = fitOneLine(ctx, brief.bannerLine, inner - 70 * u, 46 * u, 20 * u, 900);
+    const w = Math.min(inner, ctx.measureText(brief.bannerLine).width + 70 * u);
+    // the slight skew the reference's red banner has
+    ctx.save();
+    ctx.translate(cx, y + h / 2);
+    ctx.transform(1, 0, -0.09, 1, 0, 0);
+    ctx.fillStyle = pal.ribbon;
+    shadow(ctx, 18 * u, 6 * u, 0.26);
+    rr(ctx, -w / 2, -h / 2, w, h, 10 * u);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.restore();
+
+    ctx.fillStyle = pal.ribbonInk;
+    ctx.textBaseline = 'middle';
+    ctx.font = font(900, size);
+    ctx.fillText(brief.bannerLine, cx, y + h / 2);
+    ctx.textBaseline = 'top';
+    y += h + Math.round(14 * u);
+  }
+
+  if (brief.headline2) {
+    const size = fitOneLine(ctx, brief.headline2, inner, 74 * u, 28 * u, 900);
+    ctx.fillStyle = pal.comboInk;
+    ctx.font = font(900, size);
+    ctx.fillText(brief.headline2, cx, y);
+    y += size * 1.1 + Math.round(10 * u);
+  }
+
+  // ── bottom, stacked upward ───────────────────────────────────────
+  let b = H - vSafe;
+
+  if (brief.website || brief.ctaLabel || brief.bottomNote) {
+    const h = Math.round(88 * u);
+    b -= h;
+    ctx.fillStyle = pal.bar;
+    shadow(ctx, 20 * u, 6 * u, 0.3);
+    rr(ctx, pad, b, inner, h, 18 * u);
+    ctx.fill();
+    noShadow(ctx);
+
+    const mid = b + h / 2;
+    let cursor = pad + 26 * u;
+    ctx.textBaseline = 'middle';
+
+    if (brief.bottomNote) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.barInk;
+      const avail = inner * 0.42;
+      fitOneLine(ctx, brief.bottomNote, avail, 25 * u, 12 * u, 700);
+      ctx.fillText(brief.bottomNote, cursor, mid);
+      cursor += Math.min(avail, ctx.measureText(brief.bottomNote).width) + 20 * u;
+      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+      ctx.lineWidth = Math.max(1, 1.6 * u);
+      ctx.beginPath();
+      ctx.moveTo(cursor, b + 20 * u);
+      ctx.lineTo(cursor, b + h - 20 * u);
+      ctx.stroke();
+      cursor += 20 * u;
+    }
+
+    let rightEdge = W - pad - 26 * u;
+    if (brief.website) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = pal.barInk;
+      fitOneLine(ctx, brief.website, inner * 0.3, 25 * u, 12 * u, 800);
+      ctx.fillText(brief.website, rightEdge, mid);
+      rightEdge -= ctx.measureText(brief.website).width + 22 * u;
+    }
+
+    if (brief.ctaLabel) {
+      ctx.font = font(900, 26 * u);
+      const bw = Math.min(rightEdge - cursor, ctx.measureText(brief.ctaLabel).width + 48 * u);
+      if (bw > 60 * u) {
+        const bh = Math.round(58 * u);
+        const bx = rightEdge - bw;
+        ctx.fillStyle = pal.price;
+        rr(ctx, bx, mid - bh / 2, bw, bh, bh / 2);
+        ctx.fill();
+        ctx.fillStyle = pal.priceInk;
+        ctx.textAlign = 'center';
+        fitOneLine(ctx, brief.ctaLabel, bw - 24 * u, 26 * u, 13 * u, 900);
+        ctx.fillText(brief.ctaLabel, bx + bw / 2, mid);
+      }
+    }
+    b -= Math.round(18 * u);
+  }
+
+  const features = (Array.isArray(brief.features) ? brief.features : []).filter(Boolean).slice(0, 6);
+  if (features.length) {
+    const h = Math.round(166 * u);
+    b -= h;
+    ctx.fillStyle = 'rgba(255,255,255,0.97)';
+    shadow(ctx, 20 * u, 6 * u, 0.22);
+    rr(ctx, pad, b, inner, h, 20 * u);
+    ctx.fill();
+    noShadow(ctx);
+
+    // the small "Features" tab straddling the top edge of the card
+    const label = brief.featuresLabel || 'Features';
+    ctx.font = font(800, 24 * u);
+    const lw = ctx.measureText(label).width + 44 * u;
+    const lh2 = Math.round(50 * u);
+    ctx.fillStyle = pal.bar;
+    rr(ctx, W / 2 - lw / 2, b - lh2 / 2, lw, lh2, lh2 / 2);
+    ctx.fill();
+    ctx.fillStyle = pal.barInk;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, W / 2, b);
+
+    const cell = inner / features.length;
+    features.forEach((caption, i) => {
+      const left = pad + cell * i;
+      if (i > 0) {
+        ctx.strokeStyle = 'rgba(16,24,40,0.12)';
+        ctx.lineWidth = Math.max(1, 1.4 * u);
+        ctx.beginPath();
+        ctx.moveTo(left, b + 34 * u);
+        ctx.lineTo(left, b + h - 18 * u);
+        ctx.stroke();
+      }
+      const s = Math.min(cell * 0.4, 46 * u);
+      const ix = left + cell / 2 - s / 2;
+      const iy = b + 40 * u;
+      ctx.fillStyle = pal.ribbon;
+      rr(ctx, ix - 6 * u, iy - 6 * u, s + 12 * u, s + 12 * u, 12 * u);
+      ctx.globalAlpha = 0.14;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      featureIcon(ctx, i, ix, iy, s, pal.ribbon);
+
+      ctx.fillStyle = '#101828';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let fs = 18 * u;
+      ctx.font = font(800, fs);
+      let lines = wrap(ctx, caption, cell - 18 * u);
+      if (lines.length > 3) {
+        fs = 15 * u;
+        ctx.font = font(800, fs);
+        lines = wrap(ctx, caption, cell - 14 * u).slice(0, 3);
+      }
+      const startY = iy + s + 16 * u;
+      lines.forEach((line, li) => ctx.fillText(line, left + cell / 2, startY + li * fs * 1.2));
+    });
+    b -= Math.round(22 * u);
+  }
+
+  if (brief.price) {
+    const h = Math.round(92 * u);
+    b -= h;
+    const prefix = brief.priceLead || 'Just';
+    const amount = `₹${inr(brief.price)}/-`;
+    ctx.font = font(900, 48 * u);
+    const w = Math.min(inner * 0.78, ctx.measureText(`${prefix} ${amount}`).width + 76 * u);
+    const x = W / 2 - w / 2;
+
+    ctx.fillStyle = pal.ribbon;
+    shadow(ctx, 22 * u, 7 * u, 0.3);
+    rr(ctx, x, b, w, h, h / 2);
+    ctx.fill();
+    noShadow(ctx);
+
+    const size = fitOneLine(ctx, `${prefix} ${amount}`, w - 60 * u, 48 * u, 20 * u, 900);
+    ctx.font = font(900, size);
+    const total = ctx.measureText(`${prefix} ${amount}`).width;
+    let tx = W / 2 - total / 2;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.ribbonInk;
+    ctx.fillText(`${prefix} `, tx, b + h / 2);
+    tx += ctx.measureText(`${prefix} `).width;
+    // the figure itself in the accent colour, as the reference has it
+    ctx.fillStyle = pal.price;
+    ctx.fillText(amount, tx, b + h / 2);
+
+    // the little chevron sparkles either side
+    ctx.strokeStyle = pal.comboInk;
+    ctx.lineWidth = Math.max(2, 5 * u);
+    ctx.lineCap = 'round';
+    [-1, 1].forEach((dir) => {
+      for (let k = 0; k < 2; k += 1) {
+        const sx = W / 2 + dir * (w / 2 + (24 + k * 22) * u);
+        ctx.beginPath();
+        ctx.moveTo(sx - dir * 9 * u, b + h / 2 - 14 * u);
+        ctx.lineTo(sx + dir * 7 * u, b + h / 2);
+        ctx.lineTo(sx - dir * 9 * u, b + h / 2 + 14 * u);
+        ctx.stroke();
+      }
+    });
+    b -= Math.round(20 * u);
+  }
+
+  // ── the middle: a drawn shopping bag holding the covers ──────────
+  drawBagWithBooks(ctx, { x: pad, y, w: inner, h: Math.max(0, b - y) }, products, pal, u, brief);
+
+  // the tilted class badge, drawn last so it sits over the bag's corner
+  if (brief.classBadge) {
+    ctx.save();
+    const bw = Math.round(240 * u);
+    const bh = Math.round(104 * u);
+    const bx = pad + 10 * u;
+    const by = y - 10 * u;
+    ctx.translate(bx + bw / 2, by + bh / 2);
+    ctx.rotate(-0.07);
+    ctx.fillStyle = pal.badge;
+    shadow(ctx, 18 * u, 6 * u, 0.3);
+    rr(ctx, -bw / 2, -bh / 2, bw, bh, 18 * u);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const parts = String(brief.classBadge).split(/\s+/);
+    const lead = parts.length > 1 ? parts[0] : '';
+    const rest = parts.length > 1 ? parts.slice(1).join(' ') : brief.classBadge;
+    if (lead) {
+      ctx.font = font(700, 22 * u);
+      ctx.fillText(lead.toUpperCase(), 0, -bh * 0.22);
+    }
+    fitOneLine(ctx, rest.toUpperCase(), bw - 26 * u, 40 * u, 16 * u, 900);
+    ctx.fillText(rest.toUpperCase(), 0, lead ? bh * 0.17 : 0);
+    ctx.restore();
+  }
+}
+
+/** The outlined bag the covers stand in, plus the covers themselves. */
+function drawBagWithBooks(ctx, box, products, pal, u, brief) {
+  if (box.h < 60 * u) return;
+
+  // The bag takes the full width it is given. Tying its width to its height
+  // made the covers width-limited, so three books came out around half the
+  // height they should be — in the reference they nearly fill the bag.
+  const bagW = box.w;
+  const bagH = box.h * 0.92;
+  const bx = box.x + (box.w - bagW) / 2;
+  const by = box.y + (box.h - bagH) / 2 + bagH * 0.06;
+
+  if (brief.showBag !== false) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = Math.max(2, 5 * u);
+    ctx.lineJoin = 'round';
+    // handle
+    ctx.beginPath();
+    ctx.arc(bx + bagW / 2, by + bagH * 0.1, bagW * 0.17, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    // body
+    rr(ctx, bx, by + bagH * 0.1, bagW, bagH * 0.9, 26 * u);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const list = products.slice(0, 5);
+  if (!list.length) return;
+
+  const slotTop = by + bagH * 0.18;
+  const slotH = bagH * 0.76;
+  const gap = 14 * u;
+  const slotW = (bagW - 44 * u - gap * (list.length - 1)) / list.length;
+
+  list.forEach((img, i) => {
+    const scale = Math.min(slotW / img.width, slotH / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    const x = bx + 22 * u + i * (slotW + gap) + (slotW - w) / 2;
+    const yy = slotTop + (slotH - h);
+    shadow(ctx, 22 * u, 10 * u, 0.3);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, yy, w, h);
+    noShadow(ctx);
+    ctx.drawImage(img, x, yy, w, h);
+  });
+}
+
+/** Six simple glyphs for the feature cells, cycled by position. */
+function featureIcon(ctx, index, x, y, s, colour) {
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.fillStyle = colour;
+  ctx.lineWidth = Math.max(2, s * 0.09);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const k = index % 6;
+  if (k === 0) {                                  // stack of papers
+    ctx.strokeRect(x + s * 0.18, y + s * 0.1, s * 0.6, s * 0.72);
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.3, y + s * 0.32); ctx.lineTo(x + s * 0.66, y + s * 0.32);
+    ctx.moveTo(x + s * 0.3, y + s * 0.5); ctx.lineTo(x + s * 0.66, y + s * 0.5);
+    ctx.stroke();
+  } else if (k === 1) {                           // screen with a tick
+    ctx.strokeRect(x + s * 0.1, y + s * 0.16, s * 0.8, s * 0.56);
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.34, y + s * 0.44); ctx.lineTo(x + s * 0.46, y + s * 0.56);
+    ctx.lineTo(x + s * 0.68, y + s * 0.3);
+    ctx.stroke();
+  } else if (k === 2) {                           // layered sheets
+    ctx.strokeRect(x + s * 0.1, y + s * 0.24, s * 0.56, s * 0.56);
+    ctx.strokeRect(x + s * 0.3, y + s * 0.1, s * 0.56, s * 0.56);
+  } else if (k === 3) {                           // star / topper
+    starburst(ctx, x + s * 0.5, y + s * 0.46, s * 0.38, s * 0.16, 5);
+    ctx.fill();
+  } else if (k === 4) {                           // bar chart
+    ctx.fillRect(x + s * 0.16, y + s * 0.48, s * 0.16, s * 0.34);
+    ctx.fillRect(x + s * 0.42, y + s * 0.28, s * 0.16, s * 0.54);
+    ctx.fillRect(x + s * 0.68, y + s * 0.4, s * 0.16, s * 0.42);
+  } else {                                        // clipboard
+    ctx.strokeRect(x + s * 0.18, y + s * 0.16, s * 0.64, s * 0.68);
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.34, y + s * 0.44); ctx.lineTo(x + s * 0.46, y + s * 0.56);
+    ctx.lineTo(x + s * 0.7, y + s * 0.28);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../utils/api';
 import { buildAdPrompt, buildScenePrompt, THEMES, THEME_KEYS, DEFAULT_TRUST, inr, discountPercent } from './adPrompts';
-import { renderAd, PALETTES, PALETTE_KEYS, SCENE_SAFE, AD_CANVAS } from './adLayout';
+import {
+  renderAd, PALETTES, PALETTE_KEYS, SCENE_SAFE, AD_CANVAS, TEMPLATES, TEMPLATE_KEYS,
+} from './adLayout';
 import './AdStudio.css';
 
 // Gemini takes 14 reference images in one call. One of them is the style
@@ -45,6 +47,19 @@ const EMPTY_BRIEF = {
   theme: 'wood-study',
   ratio: '4:5',
   palette: 'classic',
+
+  // Which reference layout this ad is built from.
+  template: 'shoppix',
+
+  // Combo template only — the Arihant-style three-part headline, the tilted
+  // class badge, the feature cells and the split bottom bar.
+  bannerLine: '',
+  headline2: '',
+  classBadge: '',
+  priceLead: 'Just',
+  featuresLabel: 'Features',
+  features: [],
+  bottomNote: '',
   accent: '',
   notes: '',
 };
@@ -282,9 +297,11 @@ export default function AdStudio() {
       const sceneSrc = result ? `data:${result.mimeType};base64,${result.image}` : null;
       renderAd(canvas, {
         sceneSrc,
+        productSrcs: products.map((item) => item.url),
         brief: effectiveBrief,
         ratio: effectiveBrief.ratio,
         palette: effectiveBrief.palette,
+        template: effectiveBrief.template,
       })
         .then(() => new Promise((done) => canvas.toBlob(done, 'image/png')))
         .then((blob) => {
@@ -305,7 +322,7 @@ export default function AdStudio() {
         });
     }, 220);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [mode, effectiveBrief, result]);
+  }, [mode, effectiveBrief, result, products]);
 
   useEffect(() => () => {
     if (composedUrlRef.current) URL.revokeObjectURL(composedUrlRef.current);
@@ -465,6 +482,7 @@ export default function AdStudio() {
   const notConfigured = config && config.configured === false;
   const shownDiscount = brief.discount || autoDiscount;
   const locked = mode === 'locked';
+  const combo = effectiveBrief.template === 'combo';
   const page = AD_CANVAS[effectiveBrief.ratio] || AD_CANVAS['4:5'];
 
   const outputSrc = savedView
@@ -575,10 +593,28 @@ export default function AdStudio() {
                 ))}
               </div>
             )}
+            <div className="as-field">
+              <span>Layout</span>
+              <div className="as-themes">
+                {TEMPLATE_KEYS.map((key) => (
+                  <button
+                    type="button"
+                    key={key}
+                    className={`as-theme ${brief.template === key ? 'on' : ''}`}
+                    onClick={() => setBrief((b) => ({ ...b, template: key }))}
+                    title={TEMPLATES[key].hint}
+                  >
+                    {TEMPLATES[key].label}
+                  </button>
+                ))}
+              </div>
+              <div className="as-hint">{TEMPLATES[brief.template]?.hint}</div>
+            </div>
+
             <div className="as-hint">
-              Every word printed on the ad comes from here, quoted into the prompt so
-              Gemini copies it character for character. Leave a field blank to keep that
-              element off the ad entirely.
+              Every word printed on the ad comes from here. In Locked text it is drawn
+              exactly as typed; in the AI mode it is quoted into the prompt. Leave a
+              field blank to keep that element off the ad entirely.
             </div>
 
             <div className="as-row">
@@ -594,45 +630,89 @@ export default function AdStudio() {
 
             <div className="as-row">
               <label className="as-field as-grow">
-                <span>Edition ribbon (top-right)</span>
-                <input value={brief.editionBadge} onChange={set('editionBadge')} placeholder="LATEST EDITION 2026-27" />
-              </label>
-              <label className="as-field">
-                <span>Publisher</span>
-                <input value={brief.publisher} onChange={set('publisher')} placeholder="Arihant" />
-              </label>
-            </div>
-
-            <label className="as-field">
-              <span>Headline — the biggest text on the ad</span>
-              <input value={brief.headline} onChange={set('headline')} placeholder="CBSE Class 10 Sample Papers Combo" />
-            </label>
-
-            <label className="as-field">
-              <span>Subject strip</span>
-              <input value={brief.subjects} onChange={set('subjects')} placeholder="Science | Mathematics | Social Science | English" />
-            </label>
-
-            <div className="as-row">
-              <label className="as-field">
-                <span>MRP (₹)</span>
-                <input value={brief.mrp} onChange={set('mrp')} inputMode="numeric" placeholder="1796" />
-              </label>
-              <label className="as-field">
-                <span>Sale price (₹)</span>
-                <input value={brief.price} onChange={set('price')} inputMode="numeric" placeholder="1347" />
-              </label>
-              <label className="as-field">
-                <span>Discount %</span>
+                <span>{combo ? 'Board pill (top-right)' : 'Edition ribbon (top-right)'}</span>
                 <input
-                  value={brief.discount}
-                  onChange={set('discount')}
-                  inputMode="numeric"
-                  placeholder={autoDiscount || 'auto'}
+                  value={brief.editionBadge}
+                  onChange={set('editionBadge')}
+                  placeholder={combo ? 'CBSE Boards 2027' : 'LATEST EDITION 2026-27'}
                 />
               </label>
+              {!combo && (
+                <label className="as-field">
+                  <span>Publisher</span>
+                  <input value={brief.publisher} onChange={set('publisher')} placeholder="Arihant" />
+                </label>
+              )}
             </div>
-            {(brief.mrp || brief.price) && (
+
+            <label className="as-field">
+              <span>{combo ? 'Headline — first line' : 'Headline — the biggest text on the ad'}</span>
+              <input
+                value={brief.headline}
+                onChange={set('headline')}
+                placeholder={combo ? 'Maths, Science & SST' : 'CBSE Class 10 Sample Papers Combo'}
+              />
+            </label>
+
+            {combo && (
+              <>
+                <label className="as-field">
+                  <span>Banner line — white on the angled strip</span>
+                  <input value={brief.bannerLine} onChange={set('bannerLine')} placeholder="Ab Sabki Board Wali Practice" />
+                </label>
+                <div className="as-row">
+                  <label className="as-field as-grow">
+                    <span>Headline — last line</span>
+                    <input value={brief.headline2} onChange={set('headline2')} placeholder="Ek Combo Mai.." />
+                  </label>
+                  <label className="as-field">
+                    <span>Class badge</span>
+                    <input value={brief.classBadge} onChange={set('classBadge')} placeholder="FOR CLASS 10" />
+                  </label>
+                </div>
+              </>
+            )}
+
+            {!combo && (
+              <label className="as-field">
+                <span>Subject strip</span>
+                <input value={brief.subjects} onChange={set('subjects')} placeholder="Science | Mathematics | Social Science | English" />
+              </label>
+            )}
+
+            {combo ? (
+              <div className="as-row">
+                <label className="as-field">
+                  <span>Price lead-in</span>
+                  <input value={brief.priceLead} onChange={set('priceLead')} placeholder="Just" />
+                </label>
+                <label className="as-field as-grow">
+                  <span>Price (₹)</span>
+                  <input value={brief.price} onChange={set('price')} inputMode="numeric" placeholder="490" />
+                </label>
+              </div>
+            ) : (
+              <div className="as-row">
+                <label className="as-field">
+                  <span>MRP (₹)</span>
+                  <input value={brief.mrp} onChange={set('mrp')} inputMode="numeric" placeholder="1796" />
+                </label>
+                <label className="as-field">
+                  <span>Sale price (₹)</span>
+                  <input value={brief.price} onChange={set('price')} inputMode="numeric" placeholder="1347" />
+                </label>
+                <label className="as-field">
+                  <span>Discount %</span>
+                  <input
+                    value={brief.discount}
+                    onChange={set('discount')}
+                    inputMode="numeric"
+                    placeholder={autoDiscount || 'auto'}
+                  />
+                </label>
+              </div>
+            )}
+            {!combo && (brief.mrp || brief.price) && (
               <div className="as-hint as-price-echo">
                 Will print as{' '}
                 {brief.mrp && <><s>MRP: ₹{inr(brief.mrp)}</s>{'  '}</>}
@@ -641,6 +721,7 @@ export default function AdStudio() {
               </div>
             )}
 
+            {!combo && (
             <div className="as-row">
               <label className="as-field">
                 <span>Coupon label</span>
@@ -660,23 +741,51 @@ export default function AdStudio() {
                 <input value={brief.bonusLine} onChange={set('bonusLine')} placeholder="FREE Re-NEET Papers 2026" />
               </label>
             </div>
+            )}
 
             <label className="as-field">
               <span>Call-to-action button (optional)</span>
               <input value={brief.ctaLabel} onChange={set('ctaLabel')} placeholder="Order Now" />
             </label>
 
-            <div className="as-field">
-              <span>Trust strip</span>
-              <div className="as-chips">
-                {DEFAULT_TRUST.map((t) => (
-                  <label key={t} className={`as-chip ${brief.trust.includes(t) ? 'on' : ''}`}>
-                    <input type="checkbox" checked={brief.trust.includes(t)} onChange={() => toggleTrust(t)} />
-                    {t}
+            {combo ? (
+              <>
+                <label className="as-field">
+                  <span>Bottom bar note</span>
+                  <input value={brief.bottomNote} onChange={set('bottomNote')} placeholder="Combo available for CBSE Class 10" />
+                </label>
+                <div className="as-row">
+                  <label className="as-field">
+                    <span>Feature card label</span>
+                    <input value={brief.featuresLabel} onChange={set('featuresLabel')} placeholder="Features" />
                   </label>
-                ))}
+                  <label className="as-field as-grow">
+                    <span>Features — one per line, up to six</span>
+                    <textarea
+                      rows={6}
+                      value={(brief.features || []).join('\n')}
+                      onChange={(e) => setBrief((b) => ({
+                        ...b,
+                        features: e.target.value.split('\n').map((line) => line.trim()),
+                      }))}
+                      placeholder={'15 Sample Papers per Subject\n2 Real Mocks per Subject\nColour Cheat Sheets\nTopper Copy\nQuick Revision Chart\nMarking Scheme Solutions'}
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <div className="as-field">
+                <span>Trust strip</span>
+                <div className="as-chips">
+                  {DEFAULT_TRUST.map((t) => (
+                    <label key={t} className={`as-chip ${brief.trust.includes(t) ? 'on' : ''}`}>
+                      <input type="checkbox" checked={brief.trust.includes(t)} onChange={() => toggleTrust(t)} />
+                      {t}
+                    </label>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </section>
 
           {/* 4 — look */}
