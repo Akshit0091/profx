@@ -307,6 +307,8 @@ SHADOWFAX_API_TOKEN=
 # Staging unless told otherwise, on purpose: staging books against the real
 # API and fires real webhooks, but dispatches no rider. Going live is this one
 # line plus a production token, nothing else.
+#   staging     https://dale.staging.shadowfax.in
+#   production  https://dale.shadowfax.in
 SHADOWFAX_BASE_URL=https://dale.staging.shadowfax.in
 # Optional. Overrides the staging/production label the page shows. Anything
 # unrecognised is treated as production, so the warning is the stern one.
@@ -322,6 +324,31 @@ SHADOWFAX_TIMEOUT_MS=30000
 If your account was issued OAuth2 client credentials instead of a token, set
 `SHADOWFAX_CLIENT_ID` and `SHADOWFAX_CLIENT_SECRET` and leave
 `SHADOWFAX_API_TOKEN` empty. The hourly token is fetched and renewed for you.
+
+#### Going live
+
+Staging and production are two separate accounts with **separate tokens** — the
+staging token will not authenticate against production, so both lines change
+together or neither does:
+
+```env
+SHADOWFAX_BASE_URL=https://dale.shadowfax.in
+SHADOWFAX_API_TOKEN=<the production token, not the staging one>
+```
+
+On the deployed backend these are environment variables on the service
+(Render → **profx-api** → *Environment*), not a file — set them there and
+restart. Nothing else changes: no code, no redeploy of the frontend.
+
+You can tell which one is answering without booking anything. The **Book with**
+dropdown reads *Shadowfax (staging)* while it is on staging and plain
+*Shadowfax* once it is live, and the confirmation before a batch changes from
+"these are test bookings and no parcel will be collected" to "this buys a real
+AWB for each one and cannot be undone except by cancelling". If the dropdown
+still says *(staging)* after the restart, the base URL did not take.
+
+Anything that is not the staging hostname counts as production, so a typo in
+the URL shows the stern warning rather than quietly claiming to be a test.
 
 The pickup and return addresses are the `SHIPPER_*` values already set for
 Xpressbees — Shadowfax wants them on every request rather than configured on
