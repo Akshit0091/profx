@@ -1,0 +1,154 @@
+.so-wrap { max-width: 1040px; margin: 0 auto; padding: 8px 4px 40px; }
+.so-wrap h1 { margin-bottom: 4px; }
+.so-sub { color: #64748b; margin-top: 0; }
+
+.so-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.so-card h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.so-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.so-field { display: flex; flex-direction: column; gap: 5px; }
+.so-field > label { font-size: 12.5px; font-weight: 600; color: #475569; }
+.so-field.grow { flex: 1; min-width: 180px; }
+
+.so-input, .so-select, .so-area {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+.so-area { resize: vertical; min-height: 64px; line-height: 1.5; }
+.so-input:focus, .so-select:focus, .so-area:focus { outline: 2px solid #93c5fd; outline-offset: -1px; }
+
+.so-btn {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.so-btn.primary { background: #25587b; color: #fff; }
+.so-btn.primary:disabled { background: #94a3b8; cursor: default; }
+.so-btn.ghost { background: #f1f5f9; color: #334155; }
+.so-btn.danger { background: #fef2f2; color: #b91c1c; }
+.so-btn.print { background: #f26d26; color: #fff; }
+
+.so-items { width: 100%; border-collapse: collapse; }
+.so-items th {
+  text-align: left;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding: 0 8px 6px;
+  font-weight: 700;
+}
+.so-items td { padding: 3px 8px 3px 0; vertical-align: middle; }
+.so-items td:first-child { width: 34px; text-align: center; color: #94a3b8; font-size: 13px; padding-left: 0; }
+.so-items .col-sku { width: 30%; }
+.so-items .col-cat { width: 38%; }
+.so-items .col-qty { width: 96px; }
+.so-items .col-x { width: 36px; }
+.so-items input { margin: 0; }
+.so-sku-input { font-family: Consolas, 'SF Mono', Menlo, monospace; font-weight: 600; color: #25587b; }
+.so-x {
+  border: none; background: transparent; color: #cbd5e1;
+  cursor: pointer; font-size: 17px; line-height: 1; padding: 6px;
+}
+.so-x:hover { color: #e11d48; }
+
+.so-summary {
+  display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e2e8f0;
+  font-size: 14px; color: #475569;
+}
+.so-summary b { color: #1b4260; }
+
+.so-err { color: #dc2626; font-size: 13.5px; margin: 8px 0 0; }
+.so-ok { color: #15803d; font-size: 13.5px; margin: 8px 0 0; }
+.so-hint { color: #94a3b8; font-size: 12.5px; margin: 6px 0 0; }
+
+/* The signature upload. It sits under the notes because it is set once and
+   then forgotten, not something to touch on every order. */
+.so-sig {
+  display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start;
+  margin-top: 16px; padding-top: 14px; border-top: 1px dashed #e2e8f0;
+}
+.so-sig-left { flex: 1 1 320px; min-width: 260px; }
+.so-sig-left .so-hint { max-width: 46ch; }
+.so-file { display: block; margin-top: 10px; font-size: 13px; color: #475569; }
+.so-file::file-selector-button {
+  margin-right: 10px; padding: 7px 12px; border: 1px solid #cbd5e1;
+  border-radius: 8px; background: #f8fafc; color: #1b4260;
+  font: inherit; cursor: pointer;
+}
+.so-file::file-selector-button:hover { background: #eef2f6; }
+.so-file:disabled { opacity: 0.55; cursor: progress; }
+
+.so-sig-right {
+  flex: 0 1 240px; display: flex; flex-direction: column;
+  align-items: center; gap: 8px; min-width: 200px;
+}
+/* A checkerboard behind it, so a transparent PNG reads as transparent
+   rather than as white-on-white. */
+.so-sig-img {
+  max-width: 220px; max-height: 80px; width: auto; height: auto;
+  padding: 8px; border: 1px solid #e2e8f0; border-radius: 10px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #eef2f6 25%, transparent 25%, transparent 75%, #eef2f6 75%),
+    linear-gradient(45deg, #eef2f6 25%, transparent 25%, transparent 75%, #eef2f6 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 7px 7px;
+}
+.so-sig-none {
+  color: #94a3b8; font-size: 12.5px; text-align: center; line-height: 1.5;
+}
+
+.so-preview {
+  margin-top: 20px;
+  background: #8d9aa3;
+  border-radius: 12px;
+  padding: 22px 0;
+  overflow-x: auto;
+}
+
+/* The preview is a real A4 page, wider than the content column on a laptop,
+   so it is zoomed down to fit rather than forcing a horizontal scroll. */
+.so-scale { zoom: 1; }
+
+/* Printing: strip the app shell down to the letterhead alone. display:none
+   (rather than visibility) is used so the sheets flow from the top of the
+   paper instead of inheriting the sidebar's offset. */
+@media print {
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  .sidebar, .sidebar-backdrop, .tabbar, .sub-warning { display: none !important; }
+  .layout, .main { display: block !important; padding: 0 !important; margin: 0 !important; }
+  .main-inner { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  .so-wrap { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  .so-wrap > *:not(.so-preview) { display: none !important; }
+  .so-preview {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+  .so-scale { zoom: 1 !important; }
+}

@@ -1,3 +1,8 @@
 # Generated label samples — these contain real customer names and addresses.
 label-mockups/
 label-preview.pdf
+
+# Handwritten signatures. This repository is public, and a signature pushed
+# to it could never really be withdrawn - so the one printed on the Shoppix
+# letterhead is uploaded through the app and kept in the database instead.
+frontend/public/shoppix-signature.*

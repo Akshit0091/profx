@@ -1,0 +1,164 @@
+/* Shoppix purchase-order letterhead.
+   Everything is sized in millimetres, so what the screen shows is what A4
+   prints. The three colours are the ones in public/shoppix-logo.svg -
+   navy #25587B, teal #5DAE8E, orange #F26D26 - so the page matches the
+   mark sitting on it. */
+
+.lh-root {
+  --lh-navy: #25587b;
+  --lh-navy-dark: #1b4260;
+  --lh-ink: #39576a;
+  --lh-teal: #5dae8e;
+  --lh-orange: #f26d26;
+  --lh-line: #dde5ea;
+  --lh-tint: #f1f7f9;
+  --lh-tint2: #eef5f2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.lh-root * { box-sizing: border-box; }
+
+.lh-sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  background: #fff;
+  padding: 0 15mm 0 18mm;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--lh-ink);
+  font-family: 'Segoe UI', Candara, 'Trebuchet MS', system-ui, sans-serif;
+  box-shadow: 0 8px 30px rgba(15, 40, 60, 0.22);
+  /* The colour is the design here, not decoration a printer may drop. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.lh-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 4mm; display: flex; flex-direction: column; }
+.lh-spine i { display: block; width: 100%; }
+.lh-spine .n { background: var(--lh-navy); flex: 6; }
+.lh-spine .t { background: var(--lh-teal); flex: 2; }
+.lh-spine .o { background: var(--lh-orange); flex: 3; }
+
+.lh-band { position: absolute; left: 4mm; right: 0; top: 0; height: 50mm; background: var(--lh-tint); }
+.lh-band:after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 0.4mm; background: #dcebf0; }
+
+.lh-wm { position: absolute; left: 50%; top: 53%; width: 128mm; transform: translate(-50%, -50%) rotate(-10deg); opacity: 0.05; pointer-events: none; }
+
+.lh-inner { position: relative; display: flex; flex-direction: column; flex: 1; padding-top: 11mm; }
+
+.lh-masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12mm; }
+.lh-logo { width: 54mm; height: auto; display: block; }
+.lh-co { margin-top: 2.2mm; font-size: 7.8pt; line-height: 1.45; color: #6b818e; max-width: 64mm; }
+.lh-co strong { color: var(--lh-navy); font-weight: 600; }
+
+.lh-title { text-align: right; }
+.lh-title h1 { margin: 0; font-size: 16pt; letter-spacing: 0.22em; font-weight: 700; color: var(--lh-navy); text-transform: uppercase; line-height: 1.1; }
+.lh-pocard { margin-top: 3mm; display: inline-grid; grid-template-columns: auto auto; gap: 1.2mm 6mm; background: #fff; border: 0.3mm solid #cfe0e8; border-left: 1.2mm solid var(--lh-navy); border-radius: 0 2mm 2mm 0; padding: 2.6mm 4mm; text-align: right; }
+.lh-pocard dt { color: #8097a4; letter-spacing: 0.08em; text-transform: uppercase; font-size: 7pt; align-self: center; text-align: left; }
+.lh-pocard dd { margin: 0; font-weight: 700; color: var(--lh-navy-dark); font-size: 9.2pt; font-variant-numeric: tabular-nums; }
+
+.lh-rule { display: flex; height: 1.4mm; margin-top: 5mm; border-radius: 0.8mm; overflow: hidden; }
+.lh-rule i { display: block; height: 100%; }
+.lh-rule .n { background: var(--lh-navy); flex: 7; }
+.lh-rule .t { background: var(--lh-teal); flex: 2; }
+.lh-rule .o { background: var(--lh-orange); flex: 3; }
+
+.lh-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin-top: 5mm; }
+.lh-panel { border: 0.3mm solid var(--lh-line); border-radius: 2mm; padding: 3mm 4mm; background: rgba(252, 253, 253, 0.9); }
+.lh-panel.to { border-left: 1.4mm solid var(--lh-orange); border-radius: 0 2mm 2mm 0; background: #fffaf7; }
+.lh-panel.ship { border-left: 1.4mm solid var(--lh-teal); border-radius: 0 2mm 2mm 0; background: var(--lh-tint2); }
+.lh-panel h2 { margin: 0 0 1.5mm; font-size: 7pt; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; display: flex; align-items: center; gap: 1.8mm; }
+.lh-panel.to h2 { color: #b4531c; }
+.lh-panel.ship h2 { color: #36705c; }
+.lh-panel h2 s { width: 2mm; height: 2mm; border-radius: 0.5mm; text-decoration: none; display: block; }
+.lh-panel.to h2 s { background: var(--lh-orange); }
+.lh-panel.ship h2 s { background: var(--lh-teal); }
+.lh-panel .nm { font-size: 10.2pt; font-weight: 700; color: var(--lh-navy-dark); line-height: 1.25; }
+.lh-panel .ln { margin-top: 1mm; font-size: 8.2pt; line-height: 1.5; color: #5b7383; white-space: pre-line; }
+
+.lh-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 5mm; font-size: 9.4pt; }
+.lh-table thead th { background: var(--lh-navy); color: #fff; font-weight: 600; text-align: left; padding: 2.4mm 3mm; font-size: 7.6pt; letter-spacing: 0.12em; text-transform: uppercase; }
+.lh-table thead th:first-child { border-radius: 1.2mm 0 0 0; }
+.lh-table thead th:last-child { border-radius: 0 1.2mm 0 0; text-align: right; }
+/* The column classes below also land on the header cells, where their dark
+   text would be invisible on the navy bar - so the header wins them back. */
+.lh-table thead th.lh-no,
+.lh-table thead th.lh-cat,
+.lh-table thead th.lh-qty { color: #fff; font-size: 7.6pt; font-weight: 600; letter-spacing: 0.12em; }
+.lh-table thead th.lh-qty { text-align: right; }
+/* Translucent so the watermark reads evenly across the page rather than
+   only in the margins. */
+.lh-table tbody td { padding: 2.3mm 3mm; border-bottom: 0.25mm solid var(--lh-line); background: rgba(255, 255, 255, 0.72); }
+.lh-table tbody tr:nth-child(even) td { background: rgba(242, 249, 251, 0.78); }
+.lh-table tbody tr td:first-child { border-left: 0.9mm solid transparent; }
+.lh-table tbody tr:nth-child(odd) td:first-child { border-left-color: #e3eef3; }
+.lh-table tbody tr:nth-child(even) td:first-child { border-left-color: #d8e9e2; }
+.lh-no { width: 11mm; text-align: center; color: #9aacb6; font-size: 8.2pt; }
+.lh-sku { font-family: Consolas, 'SF Mono', Menlo, monospace; font-size: 9.6pt; font-weight: 600; color: var(--lh-navy); letter-spacing: 0.02em; word-break: break-all; }
+.lh-cat { width: 54mm; font-size: 9pt; color: #536e7e; }
+.lh-qty { width: 20mm; text-align: right; font-weight: 700; color: var(--lh-navy-dark); font-variant-numeric: tabular-nums; }
+
+.lh-carry { display: flex; justify-content: flex-end; margin-top: 2.5mm; font-size: 7.8pt; color: #8097a4; letter-spacing: 0.06em; text-transform: uppercase; }
+.lh-carry b { color: var(--lh-navy-dark); font-variant-numeric: tabular-nums; letter-spacing: 0; margin-left: 2mm; }
+
+.lh-totals { display: flex; justify-content: space-between; align-items: center; margin-top: 4mm; background: var(--lh-navy); border-radius: 1.6mm; padding: 3mm 4mm; color: #fff; border-left: 1.4mm solid var(--lh-orange); }
+.lh-totals .w { font-size: 7.8pt; color: #b9d2e0; }
+.lh-totals .w b { display: block; color: #fff; font-size: 8.8pt; font-weight: 600; margin-top: 0.6mm; }
+.lh-totals .r { display: flex; align-items: baseline; gap: 4mm; }
+.lh-totals .lbl { font-size: 7.4pt; letter-spacing: 0.13em; text-transform: uppercase; color: #a9c7d8; }
+.lh-totals .big { font-size: 15pt; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+
+.lh-close { display: grid; grid-template-columns: 1fr 54mm; gap: 8mm; margin-top: 6mm; align-items: end; }
+.lh-notes { border-left: 0.8mm solid var(--lh-teal); padding-left: 3.5mm; }
+.lh-notes h3 { margin: 0 0 1.2mm; font-size: 7pt; letter-spacing: 0.17em; text-transform: uppercase; color: #36705c; font-weight: 700; }
+.lh-notes p { margin: 0; font-size: 8.2pt; line-height: 1.55; color: #6b818e; white-space: pre-line; }
+.lh-sign { text-align: center; }
+.lh-sign .for { font-size: 8.4pt; color: #6b818e; margin-bottom: 1.5mm; }
+.lh-sign .for b { color: var(--lh-navy-dark); }
+/* The signature sits in the gap that was left blank for signing by hand.
+   If the image is missing the gap stays, so the page still prints with
+   room to sign. */
+.lh-sign .sig { display: block; height: 15mm; width: auto; max-width: 48mm; margin: 0 auto 1mm; }
+.lh-sign .sig-gap { height: 16mm; }
+.lh-sign .line { border-top: 0.35mm solid #b9c8d1; padding-top: 1.4mm; font-size: 7.6pt; letter-spacing: 0.1em; text-transform: uppercase; color: #8097a4; }
+
+.lh-foot { margin-top: auto; padding: 3.5mm 0 5mm; }
+.lh-foot .bar { display: flex; height: 0.9mm; margin-bottom: 2.2mm; border-radius: 0.5mm; overflow: hidden; }
+.lh-foot .bar i { display: block; height: 100%; }
+.lh-foot .bar .o { background: var(--lh-orange); flex: 3; }
+.lh-foot .bar .t { background: var(--lh-teal); flex: 2; }
+.lh-foot .bar .n { background: var(--lh-navy); flex: 7; }
+.lh-foot .row { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; font-size: 9pt; color: #5f7a89; }
+.lh-foot .lines { display: flex; flex-direction: column; gap: 1.6mm; min-width: 0; }
+.lh-foot .contacts { display: flex; gap: 5mm; flex-wrap: wrap; }
+.lh-foot .it { display: inline-flex; align-items: center; gap: 1.6mm; white-space: nowrap; color: #4f6b7a; }
+/* Links keep the footer's own colour so the printed page stays quiet, while
+   the PDF still carries a working tel:, mailto: and https: link. */
+.lh-foot a.it { text-decoration: none; }
+.lh-foot a.it:hover { color: var(--lh-navy); }
+.lh-foot .ico { width: 3.8mm; height: 3.8mm; flex: none; display: block; }
+.lh-foot .ico.pin { color: var(--lh-orange); }
+.lh-foot .ico.tel { color: var(--lh-teal); }
+.lh-foot .ico.mail { color: var(--lh-navy); }
+.lh-foot .ico.web { color: var(--lh-teal); }
+.lh-foot .pg { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--lh-navy); font-weight: 600; }
+
+/* ---- Printing -------------------------------------------------------
+   Only the sheets themselves are described here. Hiding the surrounding
+   app shell is the page's job (see ShoppixOrders.css), so this file stays
+   usable by any other page that wants the same letterhead. */
+@media print {
+  @page { size: A4; margin: 0; }
+  .lh-root { display: block !important; gap: 0 !important; width: 210mm !important; }
+  .lh-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+  .lh-sheet:last-child { break-after: auto; page-break-after: auto; }
+}

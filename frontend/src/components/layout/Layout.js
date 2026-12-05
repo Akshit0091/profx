@@ -33,6 +33,7 @@ export default function Layout({ children }) {
     { to: '/app/orders',          label: 'Orders',         icon: '📋' },
     { to: '/app/sku',             label: 'SKU Pricing',    icon: '🏷️' },
     { to: '/app/supplier-orders', label: 'Supplier Orders', icon: '📦' },
+    { to: '/app/shoppix-order',   label: 'Shoppix Order',   icon: '📝' },
     { to: '/app/scan',            label: 'Scan Label',      icon: '📷' },
     { to: '/app/amazon-shipping', label: 'Amazon Shipping', icon: '📮' },
     { to: '/app/image-tools',     label: 'Image Tools',     icon: '🖼️' },
@@ -52,7 +53,7 @@ export default function Layout({ children }) {
     return true;
   });
   const sellerNav = isCombined
-    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
+    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/shoppix-order' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
         || i.to === '/app/bedsheet-images' || i.to === '/app/cushion-images' || i.to === '/app/ad-studio')
     : visibleNav;
   const adminNav = [
