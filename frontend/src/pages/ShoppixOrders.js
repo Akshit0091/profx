@@ -31,8 +31,11 @@ export function parsePastedRows(text) {
     // A spreadsheet paste is tab separated, and a category of its own often
     // carries a comma ("Double bed, fitted elastic"). So tabs win wherever
     // the line has any, and only a line without them is split on commas.
-    const sep = line.indexOf('\t') >= 0 ? /\t/ : /[,;]|\s{3,}/;
-    const parts = line.split(sep).map((p) => p.trim()).filter(Boolean);
+    // Split on the tab itself rather than a /\t/ regex: a literal control
+    // character in a regex trips eslint's no-control-regex, and the
+    // production build is made with warnings treated as errors.
+    const parts = (line.indexOf('\t') >= 0 ? line.split('\t') : line.split(/[,;]|\s{3,}/))
+      .map((p) => p.trim()).filter(Boolean);
     if (!parts.length) continue;
 
     const sku = parts[0];
@@ -66,6 +69,13 @@ export default function ShoppixOrders() {
   const [rows, setRows] = useState([emptyRow(), emptyRow(), emptyRow()]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [paste, setPaste] = useState('');
+
+  // The signature printed above "Authorised signatory", as a data URL. It is
+  // fetched from the backend rather than served out of frontend/public,
+  // because this repository is public.
+  const [signature, setSignature] = useState(null);
+  const [signatureBusy, setSignatureBusy] = useState(false);
+  const signatureInputRef = useRef(null);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -115,10 +125,61 @@ export default function ShoppixOrders() {
     }
   }, []);
 
+  const asDataUrl = (res) => (
+    res.signature ? 'data:' + (res.mimeType || 'image/png') + ';base64,' + res.signature : null
+  );
+
+  const loadSignature = useCallback(async () => {
+    try {
+      const res = await api.get('/shoppix-orders/signature');
+      setSignature(asDataUrl(res.data));
+    } catch {
+      // Not worth an error banner: the order prints fine with blank
+      // signing space, which is what a failure leaves behind.
+      setSignature(null);
+    }
+  }, []);
+
+  const uploadSignature = async (file) => {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      setError('Choose an image file - a PNG with a transparent background prints best');
+      return;
+    }
+    setError('');
+    setSignatureBusy(true);
+    try {
+      const body = new FormData();
+      body.append('image', file);
+      const res = await api.post('/shoppix-orders/signature', body);
+      setSignature(asDataUrl(res.data));
+      setNotice('Signature saved - it will print on every order from now on');
+    } catch (e) {
+      setError(e?.response?.data?.error || 'Could not save that signature');
+    } finally {
+      setSignatureBusy(false);
+      if (signatureInputRef.current) signatureInputRef.current.value = '';
+    }
+  };
+
+  const removeSignature = async () => {
+    setSignatureBusy(true);
+    try {
+      await api.delete('/shoppix-orders/signature');
+      setSignature(null);
+      setNotice('Signature removed - orders will print with blank signing space');
+    } catch (e) {
+      setError(e?.response?.data?.error || 'Could not remove the signature');
+    } finally {
+      setSignatureBusy(false);
+    }
+  };
+
   useEffect(() => {
     loadSuppliers();
     peekPoNumber();
-  }, [loadSuppliers, peekPoNumber]);
+    loadSignature();
+  }, [loadSuppliers, peekPoNumber, loadSignature]);
 
   // An A4 sheet is 794px wide and the content column is often narrower, so
   // the preview is scaled to fit instead of scrolling sideways.
@@ -343,6 +404,38 @@ export default function ShoppixOrders() {
           <label htmlFor="so-notes">Notes to supplier</label>
           <textarea id="so-notes" className="so-area" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
+
+        <div className="so-sig">
+          <div className="so-sig-left">
+            <label htmlFor="so-sig">Signature</label>
+            <p className="so-hint">
+              Printed above &ldquo;Authorised signatory&rdquo; on every order. Stored against
+              your account, never in the code. A PNG with a transparent background prints best.
+            </p>
+            <input
+              id="so-sig" ref={signatureInputRef} type="file" accept="image/*"
+              className="so-file" disabled={signatureBusy}
+              onChange={(e) => uploadSignature(e.target.files && e.target.files[0])}
+            />
+          </div>
+          <div className="so-sig-right">
+            {signature ? (
+              <>
+                <img className="so-sig-img" src={signature} alt="Your saved signature" />
+                <button
+                  type="button" className="so-btn ghost" disabled={signatureBusy}
+                  onClick={removeSignature}
+                >
+                  Remove
+                </button>
+              </>
+            ) : (
+              <span className="so-sig-none">
+                {signatureBusy ? 'Saving...' : 'No signature saved - orders print with blank signing space'}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="so-card">
@@ -439,6 +532,7 @@ export default function ShoppixOrders() {
               date={date}
               rows={filled}
               notes={notes}
+              signature={signature}
             />
           </div>
         </div>

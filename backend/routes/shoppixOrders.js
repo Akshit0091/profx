@@ -1,9 +1,19 @@
 const express = require('express');
+const multer = require('multer');
+const sharp = require('sharp');
 const { PrismaClient } = require('@prisma/client');
 const { authMiddleware, subscriptionMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 const prisma = new PrismaClient();
+
+// A signature is a small line drawing. Two megabytes is far more than a
+// phone photo of one needs, and well under anything that would be a
+// mistake.
+const signatureUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+});
 
 // NOTE: no platformMiddleware. A purchase order to a bedsheet supplier has
 // nothing to do with which marketplace the stock is later sold on, so these
@@ -149,6 +159,84 @@ router.post('/po-number', async (req, res) => {
   } catch (e) {
     console.error('PO number failed:', e);
     res.status(500).json({ error: 'Could not generate a PO number' });
+  }
+});
+
+// --- The signature printed on the letterhead -------------------------------
+//
+// It is held in Postgres and handed only to the signed-in owner. Keeping it
+// out of frontend/public is the whole point: this repository is public, and
+// a handwritten signature pushed to it could never really be withdrawn.
+
+// On the letterhead the signature prints about 48mm wide. 1200px is well
+// past what that needs at print resolution, and caps what a phone photo can
+// put in the row.
+const SIGNATURE_MAX_WIDTH = 1200;
+
+router.get('/signature', async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { shoppixSignature: true, shoppixSignatureMime: true },
+    });
+    if (!user || !user.shoppixSignature) return res.json({ signature: null });
+    res.json({
+      signature: Buffer.from(user.shoppixSignature).toString('base64'),
+      mimeType: user.shoppixSignatureMime || 'image/png',
+    });
+  } catch (e) {
+    console.error('Signature fetch failed:', e);
+    res.status(500).json({ error: 'Could not load the signature' });
+  }
+});
+
+router.post('/signature', signatureUpload.single('image'), async (req, res) => {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: 'No image was sent.' });
+  if (!/^image\//.test(file.mimetype)) {
+    return res.status(400).json({ error: 'That file is not an image.' });
+  }
+
+  try {
+    // PNG out whatever came in, so a signature photographed as a JPEG still
+    // carries its transparency once it has one, and the letterhead only
+    // ever has one format to render.
+    let data;
+    let mimeType = 'image/png';
+    try {
+      data = await sharp(file.buffer)
+        .resize({ width: SIGNATURE_MAX_WIDTH, withoutEnlargement: true })
+        .png()
+        .toBuffer();
+    } catch (convertError) {
+      // An image sharp cannot read is almost certainly not one we want, but
+      // the original bytes are better than losing the upload outright.
+      console.error('Signature conversion failed, storing as sent:', convertError);
+      data = file.buffer;
+      mimeType = file.mimetype;
+    }
+
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { shoppixSignature: data, shoppixSignatureMime: mimeType },
+    });
+    res.json({ signature: data.toString('base64'), mimeType, bytes: data.length });
+  } catch (e) {
+    console.error('Signature save failed:', e);
+    res.status(500).json({ error: 'Could not save the signature' });
+  }
+});
+
+router.delete('/signature', async (req, res) => {
+  try {
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { shoppixSignature: null, shoppixSignatureMime: null },
+    });
+    res.json({ removed: true });
+  } catch (e) {
+    console.error('Signature removal failed:', e);
+    res.status(500).json({ error: 'Could not remove the signature' });
   }
 });
 

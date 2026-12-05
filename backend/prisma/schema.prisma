@@ -44,6 +44,14 @@ model User {
   // Running count behind the Shoppix Order PO number (SPX/<FY>/<nnnn>).
   // Lives on the user, not on Supplier: one series across every supplier.
   shoppixPoSeq Int @default(0)
+
+  // The signature printed on the Shoppix letterhead. It lives here rather
+  // than in frontend/public because this repository is public, and a
+  // handwritten signature committed to it could never be taken back. Served
+  // only to the signed-in owner, the same way ProductImage and AdCreative
+  // keep their bytes in Postgres.
+  shoppixSignature     Bytes?
+  shoppixSignatureMime String?
 }
 
 model Subscription {

@@ -15,10 +15,6 @@ export const SHOPPIX = {
   email: 'Shoppixbooks@gmail.com',
   site: 'shoppixindia.com',
   logo: '/shoppix-logo.svg',
-  // Drop the signature image in frontend/public under this name to have it
-  // printed on every order. Without the file the page still prints, with
-  // the usual blank space to sign by hand.
-  signature: '/shoppix-signature.png',
 };
 
 // How many order lines fit on a page without crowding it. The first page
@@ -156,21 +152,27 @@ function Ico({ name }) {
 // grouping while the link gets the bare digits.
 const telHref = 'tel:' + SHOPPIX.phone.replace(/[^+\d]/g, '');
 
-function Signature() {
-  const [missing, setMissing] = React.useState(false);
-  if (missing) return <div className="sig-gap" />;
+// The signature is not a file in frontend/public: this repository is public,
+// and a handwritten signature pushed to it could never really be withdrawn.
+// It is uploaded once, kept in the database and handed back only to the
+// signed-in owner, who passes it in here as a data URL. Without one the
+// order still prints, with the usual blank space to sign by hand.
+function Signature({ signature }) {
+  const [broken, setBroken] = React.useState(false);
+  React.useEffect(() => { setBroken(false); }, [signature]);
+  if (!signature || broken) return <div className="sig-gap" />;
   return (
     <img
       className="sig"
-      src={SHOPPIX.signature}
+      src={signature}
       alt=""
       aria-hidden="true"
-      onError={() => setMissing(true)}
+      onError={() => setBroken(true)}
     />
   );
 }
 
-export default function ShoppixLetterhead({ supplier, poNumber, date, rows, notes }) {
+export default function ShoppixLetterhead({ supplier, poNumber, date, rows, notes, signature }) {
   const lines = (rows || []).filter((r) => (r.sku || '').trim());
   const pages = paginate(lines);
   const totalQty = lines.reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
@@ -243,7 +245,7 @@ export default function ShoppixLetterhead({ supplier, poNumber, date, rows, note
                     </div>
                     <div className="lh-sign">
                       <div className="for">For <b>{SHOPPIX.name}</b></div>
-                      <Signature />
+                      <Signature signature={signature} />
                       <div className="line">Authorised signatory</div>
                     </div>
                   </section>
