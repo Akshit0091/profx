@@ -217,7 +217,7 @@ export default function ShoppixLetterhead({ supplier, poNumber, date, rows, note
                 </table>
               )}
 
-              {!isLast && pageRows.length > 0 && (
+              {!isLast && seen < lines.length && (
                 <div className="lh-carry">
                   Carried forward <b>{seen} / {lines.length} lines</b>
                 </div>

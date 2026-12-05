@@ -7,6 +7,12 @@
       "runtimeArgs": ["--prefix", "frontend", "start"],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "profx-backend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "backend", "start"],
+      "port": 5000
     }
   ]
 }

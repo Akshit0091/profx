@@ -115,9 +115,29 @@ function financialYearCode(d = new Date()) {
   return String(startYear % 100).padStart(2, '0') + String((startYear + 1) % 100).padStart(2, '0');
 }
 
-// Reserves the next number. It increments whether or not the order is
-// eventually printed: a gap in the series is harmless, while two orders
-// sharing a number is not.
+function poNumberFor(seq) {
+  return 'SPX/' + financialYearCode() + '/' + String(seq).padStart(4, '0');
+}
+
+// Peek: what the next number would be, without spending it. Opening the
+// page should not burn a number, or the series ends up full of holes from
+// orders nobody raised.
+router.get('/po-number', async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { shoppixPoSeq: true },
+    });
+    res.json({ poNumber: poNumberFor((user?.shoppixPoSeq || 0) + 1), reserved: false });
+  } catch (e) {
+    console.error('PO number peek failed:', e);
+    res.status(500).json({ error: 'Could not work out the next PO number' });
+  }
+});
+
+// Reserve: spends the number. Called when the order is actually printed.
+// A gap is still harmless if a print is abandoned; two orders sharing a
+// number would not be.
 router.post('/po-number', async (req, res) => {
   try {
     const user = await prisma.user.update({
@@ -125,9 +145,7 @@ router.post('/po-number', async (req, res) => {
       data: { shoppixPoSeq: { increment: 1 } },
       select: { shoppixPoSeq: true },
     });
-    res.json({
-      poNumber: `SPX/${financialYearCode()}/${String(user.shoppixPoSeq).padStart(4, '0')}`,
-    });
+    res.json({ poNumber: poNumberFor(user.shoppixPoSeq), reserved: true });
   } catch (e) {
     console.error('PO number failed:', e);
     res.status(500).json({ error: 'Could not generate a PO number' });

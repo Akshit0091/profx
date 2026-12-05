@@ -28,7 +28,11 @@ export function parsePastedRows(text) {
   for (const raw of String(text).split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const parts = line.split(/\t|,|;|\s{2,}/).map((p) => p.trim()).filter(Boolean);
+    // A spreadsheet paste is tab separated, and a category of its own often
+    // carries a comma ("Double bed, fitted elastic"). So tabs win wherever
+    // the line has any, and only a line without them is split on commas.
+    const sep = line.indexOf('\t') >= 0 ? /\t/ : /[,;]|\s{3,}/;
+    const parts = line.split(sep).map((p) => p.trim()).filter(Boolean);
     if (!parts.length) continue;
 
     const sku = parts[0];
@@ -53,6 +57,10 @@ export default function ShoppixOrders() {
   const [savingSupplier, setSavingSupplier] = useState(false);
 
   const [poNumber, setPoNumber] = useState('');
+  // Whether the number on screen has actually been spent, and whether the
+  // user typed their own. Both decide if printing needs to reserve one.
+  const [poReserved, setPoReserved] = useState(false);
+  const [poManual, setPoManual] = useState(false);
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState(DEFAULT_NOTES);
   const [rows, setRows] = useState([emptyRow(), emptyRow(), emptyRow()]);
@@ -81,21 +89,36 @@ export default function ShoppixOrders() {
     }
   }, []);
 
-  const nextPoNumber = useCallback(async () => {
+  // Peek, so merely opening the page costs nothing.
+  const peekPoNumber = useCallback(async () => {
+    try {
+      const res = await api.get('/shoppix-orders/po-number');
+      setPoNumber(res.data.poNumber);
+      setPoReserved(false);
+      setPoManual(false);
+    } catch {
+      setError('Could not work out the next PO number - type one in instead');
+    }
+  }, []);
+
+  // Spend the number. Done when the order is printed, or on demand.
+  const reservePoNumber = useCallback(async () => {
     try {
       const res = await api.post('/shoppix-orders/po-number');
       setPoNumber(res.data.poNumber);
+      setPoReserved(true);
+      setPoManual(false);
+      return res.data.poNumber;
     } catch {
-      setError('Could not get a PO number - type one in instead');
+      setError('Could not reserve a PO number');
+      return null;
     }
   }, []);
 
   useEffect(() => {
     loadSuppliers();
-    // One number is reserved per visit to this page. A gap in the series
-    // costs nothing; two orders sharing a number would not.
-    nextPoNumber();
-  }, [loadSuppliers, nextPoNumber]);
+    peekPoNumber();
+  }, [loadSuppliers, peekPoNumber]);
 
   // An A4 sheet is 794px wide and the content column is often narrower, so
   // the preview is scaled to fit instead of scrolling sideways.
@@ -200,8 +223,16 @@ export default function ShoppixOrders() {
     window.setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
   };
 
-  const printOrder = () => {
+  const printOrder = async () => {
     if (!showPreview) { openPreview(); return; }
+    // The number is spent here, at the point the order really goes out.
+    if (!poManual && !poReserved) {
+      const reserved = await reservePoNumber();
+      if (!reserved) return;
+      // Let React paint the reserved number before the print dialog grabs
+      // the page, or the sheet would still show the peeked one.
+      await new Promise((resolve) => window.setTimeout(resolve, 80));
+    }
     window.print();
   };
 
@@ -296,10 +327,10 @@ export default function ShoppixOrders() {
             <label htmlFor="so-po">PO number</label>
             <input
               id="so-po" className="so-input" style={{ width: 190 }} value={poNumber}
-              onChange={(e) => setPoNumber(e.target.value)}
+              onChange={(e) => { setPoNumber(e.target.value); setPoManual(true); }}
             />
           </div>
-          <button type="button" className="so-btn ghost" onClick={nextPoNumber}>Next number</button>
+          <button type="button" className="so-btn ghost" onClick={reservePoNumber}>Next number</button>
           <div className="so-field">
             <label htmlFor="so-date">Date</label>
             <input
