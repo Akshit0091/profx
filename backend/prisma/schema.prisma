@@ -39,6 +39,11 @@ model User {
   productImages     ProductImage[]
   amazonShipments   AmazonShipment[]
   adCreatives       AdCreative[]
+  suppliers         Supplier[]
+
+  // Running count behind the Shoppix Order PO number (SPX/<FY>/<nnnn>).
+  // Lives on the user, not on Supplier: one series across every supplier.
+  shoppixPoSeq Int @default(0)
 }
 
 model Subscription {
@@ -214,6 +219,27 @@ model SupplierProduct {
 
   mappings SkuMapping[]
 
+  @@index([userId])
+}
+
+// A supplier the seller orders stock from — bedsheets, cushion covers and the
+// like. Saved once and reused on every Shoppix Order, so the address does not
+// have to be retyped. Books have their own flow (SupplierProduct/SkuMapping);
+// this is deliberately separate from that.
+model Supplier {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name    String
+  address String? // free text, newlines kept as typed
+  phone   String?
+  gstin   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name])
   @@index([userId])
 }
 

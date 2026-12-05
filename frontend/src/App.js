@@ -21,6 +21,7 @@ import Upload from './pages/Upload';
 import Orders from './pages/Orders';
 import SKUPricing from './pages/SKUPricing';
 import SupplierOrders from './pages/SupplierOrders';
+import ShoppixOrders from './pages/ShoppixOrders';
 import ImageTools from './pages/ImageTools';
 import Profile from './pages/Profile';
 import AdminPanel from './pages/AdminPanel';
@@ -107,6 +108,7 @@ export default function App() {
           <Route path="/app/orders"    element={<ProtectedRoute><Orders /></ProtectedRoute>} />
           <Route path="/app/sku"       element={<ProtectedRoute><SKUPricing /></ProtectedRoute>} />
           <Route path="/app/supplier-orders" element={<ProtectedRoute><SupplierOrders /></ProtectedRoute>} />
+          <Route path="/app/shoppix-order" element={<ProtectedRoute><ShoppixOrders /></ProtectedRoute>} />
           <Route path="/app/image-tools" element={<ProtectedRoute><ImageTools /></ProtectedRoute>} />
           <Route path="/app/label-editor" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><LabelEditor /></Suspense></ProtectedRoute>} />
           <Route path="/app/product-images" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><ProductImages /></Suspense></ProtectedRoute>} />
