@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../utils/api';
 import {
-  SCENES, SCENE_KEYS, SHOT_META, SIZE_DEFAULTS, buildBedsheetPrompt,
+  SCENES, SCENE_KEYS, STYLES, STYLE_KEYS, SHOT_META, sizeDefaultsFor, buildBedsheetPrompt,
 } from './bedsheetPrompts';
 import './ImageStudio.css';
 
@@ -36,9 +36,10 @@ function toBlob(base64, mimeType) {
 
 export default function BedsheetImages() {
   const [refs, setRefs] = useState([]);
+  const [style, setStyle] = useState('fitted');
   const [scene, setScene] = useState('white-modern');
   const [brand, setBrand] = useState('');
-  const [size, setSize] = useState(SIZE_DEFAULTS);
+  const [size, setSize] = useState(() => sizeDefaultsFor('fitted'));
   const [notes, setNotes] = useState('');
   const [sku, setSku] = useState('');
 
@@ -73,8 +74,23 @@ export default function BedsheetImages() {
   useEffect(() => () => { cancelRef.current = true; }, []);
 
   const promptFor = useCallback((key) => (
-    key in edits ? edits[key] : buildBedsheetPrompt(key, { scene, brand, ...size, notes })
-  ), [edits, scene, brand, size, notes]);
+    key in edits ? edits[key] : buildBedsheetPrompt(key, { style, scene, brand, ...size, notes })
+  ), [edits, style, scene, brand, size, notes]);
+
+  // A fitted sheet and a flat one are not sold by the same numbers, so the size
+  // callouts follow the style — but only where the seller has not typed over
+  // them. Anything they have changed themselves is theirs and stays.
+  const changeStyle = useCallback((next) => {
+    setSize((prev) => {
+      const was = sizeDefaultsFor(style);
+      const now = sizeDefaultsFor(next);
+      const kept = { ...prev };
+      Object.keys(now).forEach((k) => { if (prev[k] === was[k]) kept[k] = now[k]; });
+      return kept;
+    });
+    setStyle(next);
+    setEdits({});
+  }, [style]);
 
   // ── references ────────────────────────────────────────────────────────
 
@@ -181,7 +197,7 @@ export default function BedsheetImages() {
     setZipping(true); setError(''); setDone('');
     try {
       const fd = new FormData();
-      const tag = (sku.trim() || 'bedsheet').replace(/[^\w-]+/g, '-');
+      const tag = `${(sku.trim() || 'bedsheet').replace(/[^\w-]+/g, '-')}-${style}`;
       ready.forEach((s) => {
         const name = `${tag}-${s.i + 1}-${SHOT_META[s.i].key}.jpg`;
         fd.append('images', toBlob(s.image, s.mimeType), name);
@@ -210,7 +226,7 @@ export default function BedsheetImages() {
   const downloadOne = (i) => {
     const s = shots[i];
     if (!s || s.status !== 'done') return;
-    const tag = (sku.trim() || 'bedsheet').replace(/[^\w-]+/g, '-');
+    const tag = `${(sku.trim() || 'bedsheet').replace(/[^\w-]+/g, '-')}-${style}`;
     const a = document.createElement('a');
     a.href = `data:${s.mimeType};base64,${s.image}`;
     a.download = `${tag}-${i + 1}-${SHOT_META[i].key}.jpg`;
@@ -277,6 +293,20 @@ export default function BedsheetImages() {
             </label>
 
             <label className="bs-field">
+              <span>Bedsheet type</span>
+              <select value={style} onChange={(e) => changeStyle(e.target.value)}>
+                {STYLE_KEYS.map((k) => (
+                  <option key={k} value={k}>{STYLES[k].label}</option>
+                ))}
+              </select>
+            </label>
+            <div className="bs-hint">
+              What the buyer actually receives. A fitted sheet grips the mattress, a flat one
+              is spread over it, and the set carries one of each — all four images are staged
+              and labelled accordingly, and the size lines below follow the type.
+            </div>
+
+            <label className="bs-field">
               <span>Room</span>
               <select value={scene} onChange={(e) => { setScene(e.target.value); setEdits({}); }}>
                 {SCENE_KEYS.map((k) => (
@@ -306,7 +336,7 @@ export default function BedsheetImages() {
               </label>
             </div>
             <label className="bs-field">
-              <span>Mattress line</span>
+              <span>{STYLES[style].fitsLabel}</span>
               <input
                 value={size.fits}
                 onChange={(e) => { setSize({ ...size, fits: e.target.value }); setEdits({}); }}

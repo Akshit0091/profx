@@ -11,6 +11,13 @@
 // repeated verbatim in all four prompts, because the four calls know nothing
 // about each other: without that, the model invents a different bedroom each
 // time and the set does not read as one photoshoot.
+//
+// Two things vary per SKU: the room, and what is actually being sold. A fitted
+// sheet, a flat sheet and a set containing both are three different products,
+// and the words that make a fitted sheet look fitted — elastic, gathered hem,
+// a skirt tucked under the mattress — are exactly the words that make a flat
+// sheet come back wrong. So the style carries its own form, its own badge and
+// its own corner shot, and the four shots hold the placeholders.
 
 /**
  * Room settings. Each SKU gets one, and whichever is chosen is written into all
@@ -37,9 +44,117 @@ export const SCENES = {
     label: 'Rattan boho',
     text: `A relaxed, airy bedroom. A natural rattan and light cane bed with a woven arched headboard. Walls in a warm off-white with a lightly textured plaster finish. Pale terracotta tiled flooring with a jute rug partly visible. A small cane bedside table on the right holding a terracotta pot with a trailing green plant. Bright, soft, diffused daylight.`,
   },
+  'sage-panelled': {
+    label: 'Sage panelled',
+    text: `A composed, slightly formal bedroom. A cream upholstered bed with a tall rounded headboard. The wall behind the bed is panelled from floor to ceiling in a soft sage green with slim vertical battens; the side walls are a pale greige. Mid-brown herringbone wood flooring. A small cream-painted bedside table on the right carrying a ribbed glass lamp with a white shade, switched off. Soft daylight from the left, even and slightly cool.`,
+  },
+  'terracotta-arch': {
+    label: 'Terracotta arch',
+    text: `A warm, modern Indian bedroom. A low teak platform bed with a flat wooden headboard sitting close to the floor. Walls in a terracotta limewash with a tall arched recess directly behind the bed, the recess finished in a lighter sand tone. Polished grey kota-stone flooring. A round cane bedside table on the right holding a small brass pot with a single dried palm leaf. Warm late-morning daylight from the right, soft, with long gentle shadows.`,
+  },
+  'navy-classic': {
+    label: 'Navy classic',
+    text: `A quiet, classic bedroom. A dark walnut bed with slim square corner posts that stop just above the frame and a plain padded headboard in oatmeal linen. Walls in a deep navy matte with simple white skirting. Dark stained floorboards with a flat grey wool rug. A navy-painted bedside table on the right carrying a brass lamp with a white shade, switched on. Low warm lamplight mixed with soft daylight from the left.`,
+  },
+  'blush-minimal': {
+    label: 'Blush minimal',
+    text: `A soft, minimal bedroom. A simple light birch bed frame with a low flat headboard. Walls in a pale blush pink with a smooth matte finish and nothing hung on them. Wide pale ash flooring with a plain ivory rug partly visible at the foot of the bed. A slim white bedside table on the right with a single small glass vase holding one stem. Bright, flat, diffused daylight with almost no shadow.`,
+  },
 };
 
 export const SCENE_KEYS = Object.keys(SCENES);
+
+/**
+ * What is actually being sold.
+ *
+ * A fitted sheet grips the mattress and a flat sheet drapes over it, and the
+ * instructions that produce one produce the wrong product for the other. Each
+ * style therefore carries the whole of its difference: how the bed is made up,
+ * what the near edge shows, what the close-up shows, what the badge says, and
+ * what the size callouts default to. The four shots only hold the slots.
+ */
+export const STYLES = {
+  fitted: {
+    label: 'Fitted — elastic all round',
+    product: 'a fitted bedsheet',
+    fitsLabel: 'Mattress line',
+    form: `THE PRODUCT ITSELF
+A fitted bedsheet: one sheet with elastic running all the way around its hem so it grips the mattress on every side, sold with matching pillow covers. Its sewn skirt is deep enough to wrap over the side of the mattress and tuck underneath it.
+There is no loose top sheet in this set. Do not add a flat sheet, a duvet, a quilt, a comforter or a bed runner, and do not show any bedding the references do not show.`,
+    title: 'Fitted Bedsheet',
+    badge: '360° Elastic',
+    badgeDetail: `the sheet's elasticated corner gripping the mattress`,
+    madeUp: `The bed is made up with the fitted bedsheet pulled taut over the mattress, the elastic gripping the near corners so it is plainly a fitted sheet and not a flat one.`,
+    edge: `Show the fitted sheet wrapping over the near edge of the mattress and tucking underneath it, with the elasticated hem following the mattress corner. The drop down the side of the mattress must be clearly visible — this is what tells a buyer it is a fitted sheet and not a flat one.`,
+    corner: `A close, slightly raised view of one corner of the mattress with the fitted sheet stretched over it. Fill most of the frame with the corner itself. The weave of the cloth and the printed motifs must be sharply visible at this distance.
+Show the elasticated hem clearly: the sheet gathering as it curves under the mattress corner, with the fabric taut across the top face and no wrinkling or sagging. Show a short run of the mattress side so the depth it covers is apparent.`,
+    cornerNote: `Add the words "360° Full Elastic" in bold dark sans-serif across the plain top face of the sheet, where the cloth is flattest and the words stay readable.`,
+    // Indian fitted bedsheets are sold by bed size rather than by a measurement,
+    // and the most common double is 6 by 6 feet with a 6-inch skirt.
+    sizeDefaults: {
+      length: '6 FT',
+      width: '6 FT',
+      fits: 'Fits upto 6 inches Height Mattress',
+    },
+  },
+
+  flat: {
+    label: 'Flat — plain, no elastic',
+    product: 'a flat bedsheet',
+    fitsLabel: 'Caption line',
+    form: `THE PRODUCT ITSELF
+A flat bedsheet: one plain rectangular sheet with no elastic anywhere, hemmed all the way round and simply spread over the mattress so it hangs loose down the sides, sold with matching pillow covers.
+It does not grip the mattress. No corner may be gathered, elasticated, pulled taut around the mattress or tucked underneath it the way a fitted sheet is, and there is no sewn skirt. Do not add elastic, and do not add a duvet, a quilt, a comforter or a bed runner.`,
+    title: 'Flat Bedsheet',
+    badge: 'Stitched Hem',
+    badgeDetail: `the stitched hem along the edge of the sheet where it hangs down over the side of the mattress, with the fold of the hem and the line of stitching clearly visible`,
+    madeUp: `The bed is made up with the flat bedsheet spread smoothly over the mattress and hanging loose and even down both sides, the hemmed edges ending partway down, with no elastic and no corner gathered or tucked under the mattress.`,
+    edge: `Show the flat sheet hanging freely over the near edge of the mattress, its hemmed edge ending partway down the side, and the soft vertical folds the loose cloth falls into where it leaves the mattress edge. The hem must not gather, grip, stretch or disappear under the mattress — a flat sheet drapes, and that drape is what tells a buyer it is not a fitted one.`,
+    corner: `A close, slightly raised view of one corner of the mattress with the flat sheet lying over it. Fill most of the frame with the corner itself. The weave of the cloth and the printed motifs must be sharply visible at this distance.
+Show the stitched hem clearly: the folded edge and the line of stitching running along it, the cloth draping over the mattress corner and falling into one soft natural fold where the two sides meet. No elastic, no gathering, nothing pulled tight and nothing tucked underneath.`,
+    cornerNote: `Add the words "Neatly Stitched Hem" in bold dark sans-serif across the plain top face of the sheet, where the cloth is flattest and the words stay readable.`,
+    // Flat doubles are sold by the cloth, not by the bed: 90 by 100 inches is
+    // the usual Indian double, and the pillow covers are the thing buyers ask
+    // about, so they go on the caption line.
+    sizeDefaults: {
+      length: '100 IN',
+      width: '90 IN',
+      fits: 'Double Bedsheet with 2 Pillow Covers',
+    },
+  },
+
+  both: {
+    label: 'Both in one set — fitted + flat',
+    product: 'a bedsheet set containing both a fitted sheet and a flat sheet',
+    fitsLabel: 'Caption line',
+    form: `THE PRODUCT ITSELF
+One set holding two sheets in the same printed design: a fitted bedsheet with elastic all the way round its hem, and a flat bedsheet with no elastic at all, together with matching pillow covers.
+Both sheets appear in every image of this set and both must be identifiable — the fitted one stretched over the mattress and gripping it at the corners, the flat one lying loose over it with a plain stitched hem. The buyer is paying for two sheets and must be able to see two. Both carry the same print at the same scale.
+Do not add a duvet, a quilt, a comforter or a bed runner, and do not let the flat sheet read as bedding the set does not include.`,
+    title: 'Fitted + Flat Set',
+    badge: '2 Sheets in 1 Set',
+    badgeDetail: `the elasticated corner of the fitted sheet gripping the mattress with the loose stitched hem of the flat sheet folded back just above it, so both sheets are visible in the one crop`,
+    madeUp: `The bed is made up with the fitted bedsheet pulled taut over the mattress, its elastic gripping the near corners, and the flat bedsheet laid over the lower half of the bed and folded back once across the middle, so both sheets in the same print are visible at the same time and the fold line sits straight and level.`,
+    edge: `Show both sheets at the near edge. The fitted sheet wraps over the edge of the mattress and tucks underneath it, its elasticated hem following the corner. Above it, the folded-back edge of the flat sheet hangs loose with its plain stitched hem clearly visible, draping rather than gripping. The difference between the two must be readable at a glance.`,
+    corner: `A close, slightly raised view of one corner of the mattress carrying both sheets. The fitted sheet is stretched over the corner with its elasticated hem gathering as it curves underneath and the cloth taut across the top face. The flat sheet lies folded back across the upper part of the frame, its stitched hem running straight and loose, in the same print. Fill most of the frame with the corner, and keep both sheets sharp enough that the weave and the printed motifs read on each.`,
+    cornerNote: `Add the words "1 Fitted + 1 Flat" in bold dark sans-serif across the plain top face of the fitted sheet, where the cloth is flattest and the words stay readable.`,
+    sizeDefaults: {
+      length: '6 FT',
+      width: '6 FT',
+      fits: '1 Fitted + 1 Flat Bedsheet with 2 Pillow Covers',
+    },
+  },
+};
+
+export const STYLE_KEYS = Object.keys(STYLES);
+
+/** The size callouts a style starts with. */
+export function sizeDefaultsFor(style) {
+  return { ...(STYLES[style] || STYLES.fitted).sizeDefaults };
+}
+
+// Kept for anything still importing it: the fitted defaults, as before.
+export const SIZE_DEFAULTS = sizeDefaultsFor('fitted');
 
 // ── The parts every shot repeats ────────────────────────────────────────
 
@@ -61,8 +176,13 @@ The uploaded photographs are the supplier's own, sent unchanged to every seller 
 Build the scene described below instead of the room in the references. Change the furniture, the walls, the flooring, the bedside styling, the light and the camera position. The bedsheet is the only thing carried across.
 Do not reproduce anything from the references other than the printed cloth: not the bed frame, not the wall colour, not the framed pictures on the wall, not the lamp, not the nightstand, not the floor, not the camera angle, and none of their lettering, badges or graphics.`;
 
+// The references are very often of the other kind — a supplier photographs the
+// same print as a flat sheet and sells it both ways — so the product form is
+// stated as an obligation rather than left for the model to read off them.
+const FORM_RULE = `The references may show this print made up as a different kind of sheet. Ignore how they are made up: build the product described here.`;
+
 const QUALITY = `PHOTOGRAPHIC QUALITY
-A real photograph taken with a full-frame camera and a short telephoto lens, as an interiors catalogue would be shot. Natural depth of field with the bedsheet sharp across its whole surface. Realistic woven-cotton texture with a visible but fine weave. Believable soft folds, natural drape and gentle creasing where cloth meets the mattress edge — a sheet that has been fitted by hand, not a flat texture pasted onto a box.
+A real photograph taken with a full-frame camera and a short telephoto lens, as an interiors catalogue would be shot. Natural depth of field with the bedsheet sharp across its whole surface. Realistic woven-cotton texture with a visible but fine weave. Believable soft folds, natural drape and gentle creasing where cloth meets the mattress edge — a sheet that has been put on the bed by hand, not a flat texture pasted onto a box.
 Accurate perspective, true verticals, neutral white balance, clean even exposure, no blown highlights on the cloth, no colour cast.
 No people, no hands, no pets, no clutter, no books, no phones, no food, no visible brand names on any object in the room, no watermark, no border, no frame, no drop shadow around the image, no collage, no split panels, no arrows, no price, and no lettering except where this prompt asks for it.`;
 
@@ -83,15 +203,15 @@ The print must stay legible at thumbnail size. Favour a camera distance at which
 const SHOTS = {
   hero: {
     label: '1 · Hero',
-    hint: 'The main catalogue image. Carries the name and the elastic badge.',
+    hint: 'The main catalogue image. Carries the name and the badge.',
     body: `3. THIS SHOT — THE MAIN CATALOGUE IMAGE
 Camera straight on to the foot of the bed, raised to about chest height, looking slightly down so the whole top surface of the bedsheet is visible and the pattern reads clearly across it.
-The bed is made up with the fitted bedsheet pulled taut over the mattress and two matching pillows resting against the headboard, one behind the other at a slight angle. Show the sheet gripping the near corners of the mattress so it is obvious the product is fitted rather than flat.
+[MADE_UP] Two matching pillows in the printed covers rest against the headboard, one behind the other at a slight angle.
 Place the bed centrally. Leave the headboard and the wall above it visible at the top of the frame.
 
 4. LETTERING ON THIS SHOT
-Add the words "Fitted Bedsheet" in the upper-left area of the image, in a clean bold sans-serif, in a dark charcoal that is clearly readable against the wall behind it. Set it on two lines if that reads better. Keep it clear of the bed and well inside the frame.
-Add one circular inset in the lower-right area, about a fifth of the image wide, with a thin white ring around it. Inside the circle, show a close crop of the sheet's elasticated corner gripping the mattress, in the same printed fabric. Across the circle place the words "360° Elastic" in a bold sans-serif, light-coloured, clearly readable.
+Add the words "[TITLE]" in the upper-left area of the image, in a clean bold sans-serif, in a dark charcoal that is clearly readable against the wall behind it. Set it on two lines if that reads better. Keep it clear of the bed and well inside the frame.
+Add one circular inset in the lower-right area, about a fifth of the image wide, with a thin white ring around it. Inside the circle, show a close crop of [BADGE_DETAIL], in the same printed fabric. Across the circle place the words "[BADGE]" in a bold sans-serif, light-coloured, clearly readable.
 No other words, numbers, logos or marks anywhere in the image.`,
   },
 
@@ -100,7 +220,7 @@ No other words, numbers, logos or marks anywhere in the image.`,
     hint: 'The plain full view. No lettering at all.',
     body: `3. THIS SHOT — THE FULL BED, PLAIN
 Camera straight on to the foot of the bed and square to the headboard, raised to roughly chest height, looking down enough that the whole sleeping surface is visible and the pattern can be read across the full width of the bed.
-The bed is made up with the fitted bedsheet pulled taut and two matching pillows standing upright side by side against the headboard. Both bedside tables visible, one at each side, framing the bed symmetrically.
+[MADE_UP] Two matching pillows in the printed covers stand upright side by side against the headboard. Both bedside tables visible, one at each side, framing the bed symmetrically.
 This is the honest, plain view of the product: centred, level, evenly lit, nothing obscuring the cloth.
 
 4. LETTERING ON THIS SHOT
@@ -112,7 +232,7 @@ None. No words, numbers, badges, logos, insets or graphics of any kind anywhere 
     hint: 'Three-quarter view showing the drop down the side.',
     body: `3. THIS SHOT — THE ANGLED VIEW
 Camera to the left of the bed and low, at roughly mattress height, looking along the bed towards the headboard at about a 35-degree angle. This is the view that shows the sheet has depth: the near side of the mattress fills the lower part of the frame and the headboard sits further back.
-Show the fitted sheet wrapping over the near edge of the mattress and tucking underneath it, with the elasticated hem following the mattress corner. The drop down the side of the mattress must be clearly visible — this is what tells a buyer it is a fitted sheet and not a flat one.
+[EDGE]
 One pillow in the printed cover resting against the headboard, slightly turned towards the camera. The bedside table on the far side is visible but soft and secondary.
 
 4. LETTERING ON THIS SHOT
@@ -121,17 +241,16 @@ None. No words, numbers, badges, logos, insets or graphics of any kind anywhere 
 
   detail: {
     label: '4 · Corner & size',
-    hint: 'Close-up of the elastic corner, with the measurements.',
+    hint: 'Close-up of the edge, with the measurements.',
     body: `3. THIS SHOT — THE CORNER, CLOSE UP
-A close, slightly raised view of one corner of the mattress with the fitted sheet stretched over it. Fill most of the frame with the corner itself. The weave of the cloth and the printed motifs must be sharply visible at this distance.
-Show the elasticated hem clearly: the sheet gathering as it curves under the mattress corner, with the fabric taut across the top face and no wrinkling or sagging. Show a short run of the mattress side so the depth it covers is apparent.
+[CORNER]
 Set the corner against a plain, very light neutral background — a soft off-white — so the measurement marks below are easy to read. The room itself is not shown in this frame.
 
 4. LETTERING AND MEASUREMENTS ON THIS SHOT
 Add a thin dark measurement line down the left side of the sheet with a small tick at each end, labelled "[LENGTH]" in a clean sans-serif, set just outside the line.
 Add a matching measurement line across the bottom of the sheet with a small tick at each end, labelled "[WIDTH]", set just below the line.
 Along the bottom of the image, in a bold dark sans-serif on the plain background, add the words "[FITS]".
-Add the words "360° Full Elastic" in bold dark sans-serif across the plain top face of the sheet, where the cloth is flattest and the words stay readable.
+[CORNER_NOTE]
 Keep every mark and every word crisp, level, correctly spelled and well inside the frame. No other words, numbers, logos or graphics.`,
   },
 };
@@ -140,15 +259,6 @@ export const SHOT_KEYS = Object.keys(SHOTS);
 export const SHOT_META = SHOT_KEYS.map((key) => ({
   key, label: SHOTS[key].label, hint: SHOTS[key].hint,
 }));
-
-// Defaults for the size callouts on the fourth shot. Indian fitted bedsheets
-// are sold by bed size rather than by a measurement, and the most common double
-// is 6 by 6 feet with a 6-inch skirt.
-export const SIZE_DEFAULTS = {
-  length: '6 FT',
-  width: '6 FT',
-  fits: 'Fits upto 6 inches Height Mattress',
-};
 
 /**
  * The branding block. Optional, and worded the way the books prompts are:
@@ -173,7 +283,7 @@ Place the words "${esc(name)}" once, small and discreet, in the lower-left corne
 // Quotation marks inside the prompt are what tell the model where a piece of
 // lettering starts and stops, so a brand name carrying its own must not run on.
 function esc(text) {
-  return String(text).replace(/["""]/g, '');
+  return String(text).replace(/["“”]/g, '');
 }
 
 /**
@@ -181,27 +291,36 @@ function esc(text) {
  *
  * @param {string} shot              one of SHOT_KEYS
  * @param {object} opts
+ * @param {string} opts.style        a key of STYLES: fitted, flat or both
  * @param {string} opts.scene        a key of SCENES
  * @param {string} opts.brand        maker's mark, or '' for none
  * @param {string} opts.length       e.g. '6 FT'   (fourth shot only)
  * @param {string} opts.width        e.g. '6 FT'   (fourth shot only)
- * @param {string} opts.fits         the mattress-height line (fourth shot only)
+ * @param {string} opts.fits         the caption line (fourth shot only)
  * @param {string} opts.notes        anything extra from the seller
  */
 export function buildBedsheetPrompt(shot, opts = {}) {
   const chosen = SHOTS[shot] || SHOTS.hero;
   const scene = SCENES[opts.scene] || SCENES['white-modern'];
+  const style = STYLES[opts.style] || STYLES.fitted;
   const n = SHOT_KEYS.indexOf(shot) + 1 || 1;
 
-  const size = { ...SIZE_DEFAULTS, ...opts };
+  const size = { ...style.sizeDefaults, ...opts };
   const body = chosen.body
+    .split('[MADE_UP]').join(style.madeUp)
+    .split('[EDGE]').join(style.edge)
+    .split('[CORNER_NOTE]').join(style.cornerNote)
+    .split('[CORNER]').join(style.corner)
+    .split('[TITLE]').join(style.title)
+    .split('[BADGE_DETAIL]').join(style.badgeDetail)
+    .split('[BADGE]').join(style.badge)
     .split('[LENGTH]').join(esc(size.length))
     .split('[WIDTH]').join(esc(size.width))
     .split('[FITS]').join(esc(size.fits));
 
   const extra = String(opts.notes || '').trim();
 
-  return `Create one photorealistic ecommerce product photograph of a fitted bedsheet, for an Indian marketplace listing. This is image ${n} of a set of 4 photographed in the same room, in the same light, on the same bed.
+  return `Create one photorealistic ecommerce product photograph of ${style.product}, for an Indian marketplace listing. This is image ${n} of a set of 4 photographed in the same room, in the same light, on the same bed.
 
 ${PRINT}
 
@@ -210,6 +329,9 @@ ${FRESH}
 THE ROOM — IDENTICAL IN ALL FOUR IMAGES OF THIS SET
 ${scene.text}
 Photograph this same room, with this same furniture and this same light, in every image of the set. Only the camera position changes between them.
+
+${style.form}
+${FORM_RULE}
 
 ${body}
 ${brandingBlock(opts.brand)}
@@ -220,6 +342,7 @@ ${QUALITY}${extra ? `\n\nFURTHER INSTRUCTIONS FROM THE SELLER\n${extra}` : ''}
 
 FINAL CHECK BEFORE YOU OUTPUT
 - The printed design, its colours and the scale of its motifs match the uploaded references exactly.
+- The product shown is ${style.product}, made up exactly as described above, whatever the references show.
 - The room, the bed, the light and the camera position are not copied from the references.
 - Nothing from the references' own lettering, badges or wall pictures has been carried over.
 - The lettering this shot asks for is present, correctly spelled, and nothing else has been added.
