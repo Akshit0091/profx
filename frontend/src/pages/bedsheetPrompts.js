@@ -107,7 +107,11 @@ A flat bedsheet: one plain rectangular sheet with no elastic anywhere, hemmed al
 It does not grip the mattress. No corner may be gathered, elasticated, pulled taut around the mattress or tucked underneath it the way a fitted sheet is, and there is no sewn skirt. Do not add elastic, and do not add a duvet, a quilt, a comforter or a bed runner.`,
     title: 'Flat Bedsheet',
     badge: 'Stitched Hem',
-    badgeDetail: `the stitched hem along the edge of the sheet where it hangs down over the side of the mattress, with the fold of the hem and the line of stitching clearly visible`,
+    // An elastic corner is a shape a buyer recognises at thumbnail size and a
+    // hem is not, so the crop has to be close enough for the stitches to be
+    // the subject. Left looser than this, the circle comes back as a plain
+    // fold of cloth with nothing in it.
+    badgeDetail: `the hemmed edge of the sheet doubled over on itself, the printed pattern filling the circle rather than plain cloth or shadow, shot close enough that the stitching is the subject — a straight line of stitches running parallel to the folded edge a short way in, with the individual stitches large enough to count`,
     madeUp: `The bed is made up with the flat bedsheet spread smoothly over the mattress and hanging loose and even down both sides, the hemmed edges ending partway down, with no elastic and no corner gathered or tucked under the mattress.`,
     edge: `Show the flat sheet hanging freely over the near edge of the mattress, its hemmed edge ending partway down the side, and the soft vertical folds the loose cloth falls into where it leaves the mattress edge. The hem must not gather, grip, stretch or disappear under the mattress — a flat sheet drapes, and that drape is what tells a buyer it is not a fitted one.`,
     corner: `A close, slightly raised view of one corner of the mattress with the flat sheet lying over it. Fill most of the frame with the corner itself. The weave of the cloth and the printed motifs must be sharply visible at this distance.
