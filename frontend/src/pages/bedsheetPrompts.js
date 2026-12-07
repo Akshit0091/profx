@@ -80,7 +80,8 @@ export const STYLES = {
     fitsLabel: 'Mattress line',
     form: `THE PRODUCT ITSELF
 A fitted bedsheet: one sheet with elastic running all the way around its hem so it grips the mattress on every side, sold with matching pillow covers. Its sewn skirt is deep enough to wrap over the side of the mattress and tuck underneath it.
-There is no loose top sheet in this set. Do not add a flat sheet, a duvet, a quilt, a comforter or a bed runner, and do not show any bedding the references do not show.`,
+The sheet is one single piece of cloth. No seam, join, panel line or band of any kind crosses the sleeping surface, and the print runs continuously from edge to edge.
+There is no loose top sheet in this set. Do not add a flat sheet, a second sheet, a duvet, a quilt, a comforter or a bed runner, and do not show any bedding the references do not show. Exactly one sheet is on the bed.`,
     title: 'Fitted Bedsheet',
     badge: '360° Elastic',
     badgeDetail: `the sheet's elasticated corner gripping the mattress`,
@@ -104,7 +105,8 @@ Show the elasticated hem clearly: the sheet gathering as it curves under the mat
     fitsLabel: 'Caption line',
     form: `THE PRODUCT ITSELF
 A flat bedsheet: one plain rectangular sheet with no elastic anywhere, hemmed all the way round and simply spread over the mattress so it hangs loose down the sides, sold with matching pillow covers.
-It does not grip the mattress. No corner may be gathered, elasticated, pulled taut around the mattress or tucked underneath it the way a fitted sheet is, and there is no sewn skirt. Do not add elastic, and do not add a duvet, a quilt, a comforter or a bed runner.`,
+The sheet is one single piece of cloth. No seam, join, panel line or band of any kind crosses the sleeping surface, and the print runs continuously from edge to edge — a flat sheet draped over a bed can be made to look like two sheets laid end to end, and it must not.
+It does not grip the mattress. No corner may be gathered, elasticated, pulled taut around the mattress or tucked underneath it the way a fitted sheet is, and there is no sewn skirt. Do not add elastic, and do not add a second sheet, a duvet, a quilt, a comforter or a bed runner. Exactly one sheet is on the bed.`,
     title: 'Flat Bedsheet',
     badge: 'Stitched Hem',
     // An elastic corner is a shape a buyer recognises at thumbnail size and a
@@ -133,14 +135,15 @@ Show the stitched hem clearly: the folded edge and the line of stitching running
     fitsLabel: 'Caption line',
     form: `THE PRODUCT ITSELF
 One set holding two sheets in the same printed design: a fitted bedsheet with elastic all the way round its hem, and a flat bedsheet with no elastic at all, together with matching pillow covers.
-Both sheets appear in every image of this set and both must be identifiable — the fitted one stretched over the mattress and gripping it at the corners, the flat one lying loose over it with a plain stitched hem. The buyer is paying for two sheets and must be able to see two. Both carry the same print at the same scale.
+Both sheets appear in every image of this set and both must be identifiable — the fitted one stretched over the mattress and gripping it at the corners, the flat one folded and resting on top of it. The buyer is paying for two sheets and must be able to see two. Both carry the same print at the same scale.
+They must read as one set: one made bed with its spare sheet folded on it. Do not spread the two sheets over the bed side by side or end to end, do not divide the sleeping surface into two halves, and do not run a seam, join or straight edge across the middle of the bed — a bed that looks like two different bedsheets laid on it is the one thing this must not be.
 Do not add a duvet, a quilt, a comforter or a bed runner, and do not let the flat sheet read as bedding the set does not include.`,
     title: 'Fitted + Flat Set',
     badge: '2 Sheets in 1 Set',
-    badgeDetail: `the elasticated corner of the fitted sheet gripping the mattress with the loose stitched hem of the flat sheet folded back just above it, so both sheets are visible in the one crop`,
-    madeUp: `The bed is made up with the fitted bedsheet pulled taut over the mattress, its elastic gripping the near corners, and the flat bedsheet laid over the lower half of the bed and folded back once across the middle, so both sheets in the same print are visible at the same time and the fold line sits straight and level.`,
-    edge: `Show both sheets at the near edge. The fitted sheet wraps over the edge of the mattress and tucks underneath it, its elasticated hem following the corner. Above it, the folded-back edge of the flat sheet hangs loose with its plain stitched hem clearly visible, draping rather than gripping. The difference between the two must be readable at a glance.`,
-    corner: `A close, slightly raised view of one corner of the mattress carrying both sheets. The fitted sheet is stretched over the corner with its elasticated hem gathering as it curves underneath and the cloth taut across the top face. The flat sheet lies folded back across the upper part of the frame, its stitched hem running straight and loose, in the same print. Fill most of the frame with the corner, and keep both sheets sharp enough that the weave and the printed motifs read on each.`,
+    badgeDetail: `the elasticated corner of the fitted sheet gripping the mattress with the folded edge of the flat sheet resting just above it, so both sheets are visible in the one crop`,
+    madeUp: `The bed is made up with the fitted bedsheet pulled taut over the mattress and its elastic gripping the near corners, with the flat bedsheet in the same print folded into a neat rectangle and laid across the foot of the bed, the way a catalogue shows the spare sheet that comes with a set. The folded sheet covers only the last fifth of the bed and is plainly a folded piece of cloth sitting on top, raised by its own thickness, with its folded edges and stitched hem visible — so the fitted sheet is still seen whole and the two never read as two beds' worth of bedding.`,
+    edge: `Show the fitted sheet wrapping over the near edge of the mattress and tucking underneath it, its elasticated hem following the corner, so the drop down the side is clearly visible. The folded flat sheet sits at the foot of the bed, further from the camera, its folded edges and stitched hem catching the light. The difference between the two must be readable at a glance — one on the mattress, one folded on top of it — and no straight seam or join may run across the sleeping surface between them.`,
+    corner: `A close, slightly raised view of one corner of the mattress carrying both sheets. The fitted sheet is stretched over the corner with its elasticated hem gathering as it curves underneath and the cloth taut across the top face. A folded edge of the flat sheet rests in the upper part of the frame, its stitched hem running straight and its layers plainly a second piece of the same cloth laid on top. Fill most of the frame with the corner, and keep both sheets sharp enough that the weave and the printed motifs read on each.`,
     cornerNote: `Add the words "1 Fitted + 1 Flat" in bold dark sans-serif across the plain top face of the fitted sheet, where the cloth is flattest and the words stay readable.`,
     sizeDefaults: {
       length: '6 FT',
@@ -237,7 +240,7 @@ None. No words, numbers, badges, logos, insets or graphics of any kind anywhere 
     body: `3. THIS SHOT — THE ANGLED VIEW
 Camera to the left of the bed and low, at roughly mattress height, looking along the bed towards the headboard at about a 35-degree angle. This is the view that shows the sheet has depth: the near side of the mattress fills the lower part of the frame and the headboard sits further back.
 [EDGE]
-One pillow in the printed cover resting against the headboard, slightly turned towards the camera. The bedside table on the far side is visible but soft and secondary.
+Two pillows in the printed covers resting against the headboard, the nearer one slightly turned towards the camera and the far one just behind it, both fully in frame. The set is sold with two pillow covers and all four images must show two. The bedside table on the far side is visible but soft and secondary.
 
 4. LETTERING ON THIS SHOT
 None. No words, numbers, badges, logos, insets or graphics of any kind anywhere in the image.`,
