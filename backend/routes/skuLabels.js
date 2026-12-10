@@ -161,9 +161,14 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// ---------- FILL IN URLs IN BULK ----------
-// Takes [{ sku, imageUrl, title }] — what a pasted two-column list becomes
-// once the photos finally have somewhere to live.
+// ---------- FILL IN TITLES AND URLs IN BULK ----------
+// Takes [{ sku, imageUrl, title }] — a pasted list, or the columns that came
+// along when a block was copied out of the catalogue sheet.
+//
+// A field that is absent or blank is left alone rather than written as empty.
+// A paste of SKUs and titles with no link column would otherwise wipe the
+// addresses off every row it touched, which is the one thing on this screen
+// that cannot be retyped from the sheet.
 router.post('/urls', async (req, res) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -177,17 +182,27 @@ router.post('/urls', async (req, res) => {
       const sku = String(row?.sku || '').trim();
       const target = bySku.get(sku);
       if (!target) continue;
-      const url = cleanUrl(row?.imageUrl);
-      if (url === undefined) { rejected.push(sku); continue; }
-      const data = { imageUrl: url };
-      if (row?.title !== undefined) data.title = String(row.title).trim() || null;
+
+      const data = {};
+      const rawUrl = row?.imageUrl;
+      if (rawUrl !== undefined && String(rawUrl).trim() !== '') {
+        const url = cleanUrl(rawUrl);
+        if (url === undefined) { rejected.push(sku); continue; }
+        data.imageUrl = url;
+      }
+      const rawTitle = row?.title;
+      if (rawTitle !== undefined && String(rawTitle).trim() !== '') {
+        data.title = String(rawTitle).trim();
+      }
+      if (!Object.keys(data).length) continue;
+
       await prisma.skuLabel.update({ where: { id: target.id }, data });
       saved++;
     }
     res.json({ saved, rejected });
   } catch (err) {
-    console.error('SKU label bulk URL error:', err);
-    res.status(500).json({ error: 'Failed to save links' });
+    console.error('SKU label bulk save error:', err);
+    res.status(500).json({ error: 'Failed to save' });
   }
 });
 

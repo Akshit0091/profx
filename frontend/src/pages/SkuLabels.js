@@ -3,7 +3,37 @@ import api from '../utils/api';
 import './SkuLabels.css';
 
 const PER_SHEET = 16;
-const blankRow = () => ({ sku: '', qty: '' });
+const DEFAULT_QTY = 5; // one sheet of 16 covers three products at a time
+const blankRow = () => ({ sku: '', qty: String(DEFAULT_QTY) });
+
+/**
+ * Turns a block copied out of the catalogue sheet into one row per SKU.
+ *
+ * Sheets puts a tab between columns and a newline between rows, so a
+ * selection arrives here as a grid. Only the first column is read — the
+ * SKU — and the rest of a wide paste is dropped, because everything else
+ * about a product is already held somewhere better. The one exception is a
+ * paste exactly two columns wide whose second column is a plain number:
+ * that is a list of SKUs and how many of each are wanted.
+ */
+export function parseSheetPaste(text) {
+  const lines = String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim());
+  if (!lines.length) return [];
+
+  const grid = lines.map((line) => line.split('\t').map((cell) => cell.trim().replace(/^"|"$/g, '')));
+  // Drop the sheet's own heading if it was inside the selection.
+  if (grid.length > 1 && /^sku(\s*id)?$/i.test(grid[0][0] || '')) grid.shift();
+
+  const width = Math.max(...grid.map((row) => row.length));
+  const asCount = width === 2 && grid.every((row) => !row[1] || /^\d{1,4}$/.test(row[1]));
+
+  return grid
+    .filter((row) => row[0])
+    .map((row) => (asCount && row[1] ? { sku: row[0], qty: parseInt(row[1], 10) } : { sku: row[0] }));
+}
 
 export default function SkuLabels() {
   const [tab, setTab] = useState('print');
@@ -65,6 +95,33 @@ export default function SkuLabels() {
   const addRow = () => setRows((list) => [...list, blankRow()]);
   const removeRow = (i) =>
     setRows((list) => (list.length === 1 ? [blankRow()] : list.filter((_, n) => n !== i)));
+
+  /**
+   * A block pasted straight out of the catalogue sheet becomes one row per
+   * SKU, rather than twenty-three SKUs crammed into a single box.
+   */
+  const handleSkuPaste = (index, event) => {
+    const text = event.clipboardData?.getData('text/plain') || '';
+    if (!/[\n\t]/.test(text.trim())) return; // an ordinary one-cell paste
+    event.preventDefault();
+
+    const parsed = parseSheetPaste(text);
+    if (!parsed.length) return;
+
+    // Whatever was already typed in the quantity box is what the pasted SKUs
+    // get, so "set the count, paste the column" does the obvious thing.
+    const fallbackQty = rows[index]?.qty || String(DEFAULT_QTY);
+    setRows((list) => {
+      const next = [...list];
+      next.splice(index, 1, ...parsed.map((row) => ({
+        sku: row.sku,
+        qty: String(row.qty || fallbackQty),
+      })));
+      if (next[next.length - 1].sku) next.push(blankRow());
+      return next;
+    });
+    showToast(`${parsed.length} SKU${parsed.length === 1 ? '' : 's'} pasted`);
+  };
 
   const queued = rows
     .map((r) => ({ sku: r.sku.trim(), qty: parseInt(r.qty, 10) || 0 }))
@@ -170,6 +227,10 @@ export default function SkuLabels() {
         <div className="labels-grid">
           <div className="card">
             <h2>What to print</h2>
+            <p className="hint">
+              Copy a column of SKUs out of the catalogue sheet and paste it into any
+              SKU box — you get one row each.
+            </p>
             <div className="queue-head"><span>SKU ID</span><span>Stickers</span><span /></div>
             {rows.map((row, i) => (
               <div className="queue-row" key={i}>
@@ -177,6 +238,7 @@ export default function SkuLabels() {
                   value={row.sku}
                   placeholder="BED-SHT-QN-FLORAL-BLUE"
                   onChange={(e) => setRow(i, { sku: e.target.value })}
+                  onPaste={(e) => handleSkuPaste(i, e)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && i === rows.length - 1) addRow(); }}
                 />
                 <input
