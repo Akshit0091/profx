@@ -186,14 +186,18 @@ function drawLabel(page, fonts, item, x, y, opts) {
 
   const seller = safe(opts.seller || '');
   const mark = safe(opts.thankYou || '').toUpperCase();
+  const sku = safe(item.sku) || '-';
+  const title = safe(item.title);
+  const hint = safe(opts.footer || '');
 
-  // ── the thank-you strip ─────────────────────────────────────────────
-  // Along the bottom of the whole sticker, under a hairline, with the QR
-  // lifted clear of it. Centred under the rule, it reads as the sign-off on
-  // the label; floating in the blank half of it, as it did at first, it read
-  // as something that had come adrift.
-  const STRIP_H = mark ? 4.6 : 0;
+  const SELLER_SIZE = 8.6;
+  const HINT_SIZE = 6.4;
+  const TITLE_SIZE = 7.8;
   const MARK_SIZE = 6.1;
+  const CAP = 0.72; // cap height as a fraction of point size, near enough
+
+  // ── the sign-off, along the foot of the whole sticker ────────────────
+  const STRIP_H = mark ? 4.6 : 0;
 
   if (mark) {
     page.drawLine({
@@ -214,49 +218,76 @@ function drawLabel(page, fonts, item, x, y, opts) {
     drawTracked(page, text, markX, (y + 1.5) * MM, size, regular, MARK, tracking);
   }
 
-  // ── the QR, lifted out of the strip ─────────────────────────────────
+  // ── the QR, lifted out of the strip ──────────────────────────────────
   const qrY = y + STRIP_H + (SHEET.labelH - STRIP_H - QR_BOX) / 2;
   drawQr(page, item.url, x + PAD, qrY, QR_BOX);
 
   const textX = (x + PAD + QR_BOX + GAP) * MM;
   const textW = (SHEET.labelW - PAD * 2 - QR_BOX - GAP) * MM;
 
-  const sku = safe(item.sku) || '-';
-  const title = safe(item.title);
-  const footer = safe(opts.footer || '');
+  // ── the heading band: the shop at one end, the scan hint at the other ─
+  // Hung on both edges rather than set as one short line on the left. The
+  // SKUs these carry are six or eight characters long, and anything left
+  // ranged against the QR leaves a thumb's width of bare label down the
+  // right-hand side, which is what made the first stickers look unfinished.
+  const bandBottom = y + STRIP_H; // the SKU gets everything above this
+  let headTop = y + SHEET.labelH - PAD;
 
-  // The shop's name heads the column, dark and large enough to read at
-  // arm's length, with the SKU under it. The SKU is still the biggest thing
-  // on the sticker — it is what the packing table works from — but the
-  // carton now says who sent it before it says what is inside.
-  const SELLER_SIZE = 9.8;
-  const TITLE_SIZE = 7.5;
-  const FOOTER_SIZE = 6.5;
-  const CAP = 0.72; // cap height as a fraction of point size, near enough
-
-  const skuSize = fitSize(sku, bold, textW, title ? 13.5 : 15, 6.5);
-
-  const lines = [];
-  if (seller) lines.push({ text: clip(seller, bold, SELLER_SIZE, textW), font: bold, size: SELLER_SIZE, color: INK, tracking: 0.55 });
-  lines.push({ text: clip(sku, bold, skuSize, textW), font: bold, size: skuSize, color: INK, lead: seller ? 4.4 : 0 });
-  if (title) lines.push({ text: clip(title, regular, TITLE_SIZE, textW), font: regular, size: TITLE_SIZE, color: MUTED, lead: 3.2 });
-  if (footer) lines.push({ text: clip(footer, regular, FOOTER_SIZE, textW), font: regular, size: FOOTER_SIZE, color: MUTED, lead: 2.8 });
-
-  let blockH = 0;
-  for (const line of lines) blockH += (line.lead || 0) + line.size * CAP;
-
-  // Baseline of the first line, in points from the page's bottom edge. The
-  // block is centred on the QR beside it, in what the strip has left.
-  const blockCentre = y + STRIP_H + (SHEET.labelH - STRIP_H) / 2;
-  let baseline = blockCentre * MM + blockH / 2 - lines[0].size * CAP;
-  for (const line of lines) {
-    baseline -= line.lead || 0;
-    if (line.tracking) {
-      drawTracked(page, line.text, textX, baseline, line.size, line.font, line.color, line.tracking);
-    } else {
-      page.drawText(line.text, { x: textX, y: baseline, size: line.size, font: line.font, color: line.color });
+  if (seller || hint) {
+    const baseline = y + SHEET.labelH - PAD - SELLER_SIZE * CAP / MM;
+    if (seller) {
+      drawTracked(page, clip(seller, bold, SELLER_SIZE, textW * 0.62),
+        textX, baseline * MM, SELLER_SIZE, bold, INK, 0.55);
     }
-    baseline -= line.size * CAP;
+    if (hint) {
+      const text = clip(hint, regular, HINT_SIZE, textW * 0.48);
+      page.drawText(text, {
+        x: textX + textW - regular.widthOfTextAtSize(text, HINT_SIZE),
+        y: baseline * MM, size: HINT_SIZE, font: regular, color: MUTED,
+      });
+    }
+    const ruleY = baseline - 1.5;
+    page.drawLine({
+      start: { x: textX, y: ruleY * MM },
+      end:   { x: textX + textW, y: ruleY * MM },
+      thickness: 0.4,
+      color: RULE,
+    });
+    headTop = ruleY;
+  }
+
+  // ── the SKU, as big as the space allows ──────────────────────────────
+  // It is what a person reads across a shelf, so it takes the whole of the
+  // middle. The ceiling of 32pt is what keeps a sheet looking even: every
+  // SKU here is six to nine characters and all of them reach it, so they
+  // come out the same size as each other. Longer ones fall back to fitting
+  // the width.
+  const skuMax = title ? 23 : 32;
+  const byWidth = fitSize(sku, bold, textW, skuMax, 6.5);
+  const band = (headTop - bandBottom) * MM;
+  const titleH = title ? TITLE_SIZE * CAP + 2.6 * MM : 0;
+  const byHeight = Math.max(6.5, (band - titleH - 2.0 * MM) / CAP);
+  const skuSize = Math.min(byWidth, byHeight);
+
+  const blockH = skuSize * CAP + titleH;
+  const blockTop = bandBottom * MM + (band + blockH) / 2;
+  const skuBaseline = blockTop - skuSize * CAP;
+
+  // Centred under the heading rule rather than ranged against the QR. The
+  // rule spans the column, so a short SKU ranged left reads as though it had
+  // slipped sideways; centred, the whole right-hand side is one block.
+  const skuText = clip(sku, bold, skuSize, textW);
+  page.drawText(skuText, {
+    x: textX + (textW - bold.widthOfTextAtSize(skuText, skuSize)) / 2,
+    y: skuBaseline, size: skuSize, font: bold, color: INK,
+  });
+  if (title) {
+    const titleText = clip(title, regular, TITLE_SIZE, textW);
+    page.drawText(titleText, {
+      x: textX + (textW - regular.widthOfTextAtSize(titleText, TITLE_SIZE)) / 2,
+      y: skuBaseline - 2.6 * MM - TITLE_SIZE * CAP,
+      size: TITLE_SIZE, font: regular, color: MUTED,
+    });
   }
 }
 
