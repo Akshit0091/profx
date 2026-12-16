@@ -1,0 +1,29 @@
+# Netlify hosts the React frontend only. The API stays on Render
+# (profx-api) — see SETUP_GUIDE.md. Netlify has no always-on server, and
+# its functions cap requests at 6 MB, below the packing-slip and scan
+# uploads the backend accepts.
+#
+# All paths here are relative to `base`, so `publish = "build"` means
+# frontend/build.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "build"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Mirrors frontend/vercel.json. Without these, every route but "/" 404s
+# on a hard refresh. Existing files (sitemap.xml, robots.txt) are served
+# ahead of a 200-status redirect, so they need no rule of their own.
+
+[[redirects]]
+  from = "/blog-admin/*"
+  to = "/blog-admin/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
