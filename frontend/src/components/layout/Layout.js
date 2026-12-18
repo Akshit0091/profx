@@ -38,6 +38,7 @@ export default function Layout({ children }) {
     { to: '/app/amazon-shipping', label: 'Amazon Shipping', icon: '📮' },
     { to: '/app/image-tools',     label: 'Image Tools',     icon: '🖼️' },
     { to: '/app/label-editor',    label: 'Label Editor',    icon: '🖨️' },
+    { to: '/app/sku-labels',      label: 'SKU Stickers',    icon: '🔖' },
     { to: '/app/product-images',  label: 'Product Images',  icon: '✨' },
     { to: '/app/bedsheet-images', label: 'Bedsheet Images', icon: '🛏️' },
     { to: '/app/cushion-images',  label: 'Cushion Images',  icon: '🪑' },
@@ -53,7 +54,7 @@ export default function Layout({ children }) {
     return true;
   });
   const sellerNav = isCombined
-    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/shoppix-order' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/product-images'
+    ? visibleNav.filter((i) => i.to === '/app' || i.to === '/app/supplier-orders' || i.to === '/app/shoppix-order' || i.to === '/app/scan' || i.to === '/app/amazon-shipping' || i.to === '/app/image-tools' || i.to === '/app/label-editor' || i.to === '/app/sku-labels' || i.to === '/app/product-images'
         || i.to === '/app/bedsheet-images' || i.to === '/app/cushion-images' || i.to === '/app/ad-studio')
     : visibleNav;
   const adminNav = [
