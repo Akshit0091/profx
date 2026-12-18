@@ -138,6 +138,21 @@
    paper instead of inheriting the sidebar's offset. */
 @media print {
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+
+  /* index.css sets `html, body, #root { height: 100% }`, which during
+     printing means one page tall - everything past the first sheet falls
+     outside the document box and never reaches the printer. The app shell
+     carries its own heights and scroll containers for the same reason, so
+     every ancestor of the sheets is unpicked here. Without this a two page
+     order prints as one page. */
+  html, body, #root,
+  .layout, .main, .main-inner, .so-wrap, .so-preview, .so-scale {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
   .sidebar, .sidebar-backdrop, .tabbar, .sub-warning { display: none !important; }
   .layout, .main { display: block !important; padding: 0 !important; margin: 0 !important; }
   .main-inner { max-width: none !important; padding: 0 !important; margin: 0 !important; }
@@ -148,7 +163,8 @@
     padding: 0 !important;
     background: none !important;
     border-radius: 0 !important;
-    overflow: visible !important;
   }
+  /* The fit-to-column zoom is a screen affordance. Printing is already at
+     A4, and zoom on an ancestor confuses Chrome's page breaking. */
   .so-scale { zoom: 1 !important; }
 }

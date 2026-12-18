@@ -11,6 +11,19 @@ const DEFAULT_NOTES =
 
 const emptyRow = () => ({ key: Math.random().toString(36).slice(2), sku: '', category: '', qty: '' });
 
+// The PO number as a file name. Slashes separate folders, so SPX/2627/0012
+// cannot be one - and a browser that strips them would leave SPX26270012,
+// which nobody can read back as a PO number.
+export function printFileName(poNumber) {
+  const cleaned = String(poNumber || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/-+/g, '-')
+    .replace(/^[-\s]+|[-\s]+$/g, '');
+  return cleaned || 'Purchase Order';
+}
+
 const today = () => {
   // Local date, not toISOString() - that shifts to UTC and can print
   // yesterday's date for anyone east of Greenwich, India included.
@@ -287,14 +300,37 @@ export default function ShoppixOrders() {
   const printOrder = async () => {
     if (!showPreview) { openPreview(); return; }
     // The number is spent here, at the point the order really goes out.
+    let number = poNumber;
     if (!poManual && !poReserved) {
       const reserved = await reservePoNumber();
       if (!reserved) return;
+      number = reserved;
       // Let React paint the reserved number before the print dialog grabs
       // the page, or the sheet would still show the peeked one.
       await new Promise((resolve) => window.setTimeout(resolve, 80));
     }
-    window.print();
+
+    // "Save as PDF" names the file after the document title, so the order
+    // saves as its own PO number instead of the app's title. The title goes
+    // back afterwards, whether the order was saved or the dialog cancelled.
+    const previousTitle = document.title;
+    document.title = printFileName(number);
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    try {
+      window.print();
+    } finally {
+      // Chrome only returns from print() once the dialog is closed, by
+      // which point the file is named. Browsers that return straight away
+      // leave it to the afterprint listener above.
+      restore();
+    }
   };
 
   return (
