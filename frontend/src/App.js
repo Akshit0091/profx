@@ -38,6 +38,10 @@ const AdStudio = lazy(() => import('./pages/AdStudio'));
 const ScanLabel = lazy(() => import('./pages/ScanLabel'));
 // Only Amazon sellers open this one, so it stays out of the main bundle.
 const AmazonShipping = lazy(() => import('./pages/AmazonShipping'));
+const SkuLabels = lazy(() => import('./pages/SkuLabels'));
+// What a scanned stock sticker opens. Loaded on its own: whoever scanned it
+// is on a phone in a stockroom and wants one picture, not the whole app.
+const ProductQr = lazy(() => import('./pages/ProductQr'));
 
 function FullScreenLoader() {
   return (
@@ -97,6 +101,8 @@ export default function App() {
           <Route path="/refund"  element={<Refund />} />
           <Route path="/blog"        element={<Blog />} />
           <Route path="/blog/:slug"  element={<BlogPost />} />
+          {/* Public by design: scanned off a sticker by someone with no account. */}
+          <Route path="/p/:code" element={<Suspense fallback={<FullScreenLoader />}><ProductQr /></Suspense>} />
           <Route path="/login"   element={<PublicRoute><Login /></PublicRoute>} />
           <Route path="/signup"  element={<PublicRoute><Signup /></PublicRoute>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -117,6 +123,7 @@ export default function App() {
           <Route path="/app/ad-studio" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><AdStudio /></Suspense></ProtectedRoute>} />
           <Route path="/app/scan" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><ScanLabel /></Suspense></ProtectedRoute>} />
           <Route path="/app/amazon-shipping" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><AmazonShipping /></Suspense></ProtectedRoute>} />
+          <Route path="/app/sku-labels" element={<ProtectedRoute><Suspense fallback={<FullScreenLoader />}><SkuLabels /></Suspense></ProtectedRoute>} />
           <Route path="/app/profile"   element={<ProtectedRoute><Profile /></ProtectedRoute>} />
 
           <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />

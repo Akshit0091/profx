@@ -21,6 +21,8 @@ const adStudioRoutes  = require('./routes/adStudio');
 const scanRoutes      = require('./routes/scan');
 const labelDedupRoutes = require('./routes/labelDedup');
 const amazonShippingRoutes = require('./routes/amazonShipping');
+const skuLabelsRoutes = require('./routes/skuLabels');
+const publicSkuRoutes  = require('./routes/publicSku');
 const { startKeepAwake } = require('./utils/keepAwake');
 
 const app = express();
@@ -78,6 +80,9 @@ app.use('/api/ad-studio',   adStudioRoutes);
 app.use('/api/scan',        scanRoutes);
 app.use('/api/labels',      labelDedupRoutes);
 app.use('/api/amazon-shipping', amazonShippingRoutes);
+app.use('/api/sku-labels', skuLabelsRoutes);
+// Public, by design: scanned off a sticker by someone with no account.
+app.use('/api/p',         publicSkuRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/reset',     resetRoutes);
 app.use('/api/contact',   contactRoutes);

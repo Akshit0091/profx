@@ -39,6 +39,7 @@ model User {
   productImages     ProductImage[]
   amazonShipments   AmazonShipment[]
   adCreatives       AdCreative[]
+  skuLabels         SkuLabel[]
   suppliers         Supplier[]
 
   // Running count behind the Shoppix Order PO number (SPX/<FY>/<nnnn>).
@@ -461,4 +462,45 @@ model AdCreative {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// One row per SKU that has ever had a sticker printed for it.
+//
+// The QR on a sticker cannot carry the product image's URL, because the
+// stickers are printed and stuck on stock long before the photos are
+// uploaded anywhere. A URL printed today would be a guess, and a wrong guess
+// on a sticker is permanent — the roll is already on the shelf.
+//
+// So the QR carries a link to `code` instead, and `code` is resolved here at
+// scan time. `imageUrl` starts empty and is filled in whenever the photos
+// land; it can be changed again afterwards, and every sticker already stuck
+// on a carton starts pointing at the new picture the moment it is saved.
+//
+// `code` is unique across all users, not per user, because it is the whole
+// of the public URL — there is no signed-in user at scan time to scope it to.
+model SkuLabel {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sku    String
+  skuKey String // normalised SKU, same rule as ScanLabel.skuKey
+
+  // The short code the QR points at: /p/<code>. Assigned once and never
+  // reissued, so a reprint of a SKU carries the same QR as the first batch.
+  code String @unique
+
+  title    String?
+  imageUrl String? // filled in later, when the product photos have a home
+
+  // How many stickers have been printed for this SKU, for the reorder view.
+  printedCount Int @default(0)
+  lastPrintedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, sku])
+  @@index([userId])
+  @@index([userId, skuKey])
 }
