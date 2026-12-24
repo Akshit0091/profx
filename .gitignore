@@ -6,3 +6,6 @@ label-preview.pdf
 # to it could never really be withdrawn - so the one printed on the Shoppix
 # letterhead is uploaded through the app and kept in the database instead.
 frontend/public/shoppix-signature.*
+
+# Local Netlify folder
+.netlify
